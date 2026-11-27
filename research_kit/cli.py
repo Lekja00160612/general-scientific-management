@@ -1,0 +1,348 @@
+"""Unified Typer CLI for Scientific Research OS validators and pipelines."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated, Literal
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from research_kit.config import ResearchOSConfig
+from research_kit.design_tokens.compile_tokens import compile_tokens
+from research_kit.models import Diagnostic
+from research_kit.pipelines.figure_catalog import FigureOrigin, register_figure
+from research_kit.pipelines.search_index import (
+    build_fts_index,
+    exact_lookup,
+    fts_search,
+    graph_neighbors,
+    qmd_search_or_fallback,
+)
+from research_kit.pipelines.zotero_sync import sync_from_json_file, sync_zotero_items
+from research_kit.validators.check_boundaries import Actor, check_paths_for_actor, get_staged_paths
+from research_kit.validators.disclosure_log import (
+    append_disclosure_entry,
+    render_disclosure_statement,
+)
+from research_kit.validators.lint_figures import lint_plot_script, lint_png_file, lint_svg_file
+from research_kit.validators.lint_slop import lint_vault_slop
+from research_kit.validators.validate_okf import (
+    downgrade_if_hash_stale,
+    promote_to_human_reviewed,
+    validate_vault_okf,
+)
+
+app = typer.Typer(
+    name="research-kit",
+    help="Deterministic guardrails, Zotero->OKF pipelines, and Lifelong Figure Vault CLI.",
+    no_args_is_help=True,
+)
+console = Console()
+
+
+def _infer_vault_from_wiki_file(file: Path) -> Path | None:
+    resolved = file.resolve()
+    for parent in resolved.parents:
+        if parent.name.lower() == "wiki":
+            return parent.parent
+    return None
+
+
+@app.command("compile-tokens")
+def cmd_compile_tokens() -> None:
+    """Compile research_kit/design_tokens/tokens.yml into .mplstyle, MyST, Slide, and Veusz."""
+    paths = compile_tokens()
+    for p in paths:
+        console.print(f"[green]Compiled[/green] {p.as_posix()}")
+
+
+@app.command("validate-vault")
+def cmd_validate_vault(
+    vault: Annotated[Path, typer.Argument(help="Path to OKF v0.3 vault root.")] = Path(
+        "vault-starter"
+    ),
+    write_queue: Annotated[
+        bool, typer.Option("--write-queue", help="Update wiki/review-queue.md.")
+    ] = False,
+    downgrade_stale: Annotated[
+        bool,
+        typer.Option("--downgrade-stale", help="Auto-downgrade modified human-reviewed pages."),
+    ] = False,
+) -> None:
+    """Run OKF v0.3 + No-AI-Slop validation across a vault."""
+    _cfg = ResearchOSConfig.load_for_vault(vault)
+    if downgrade_stale and (vault / "wiki").exists():
+        for md in (vault / "wiki").rglob("*.md"):
+            if downgrade_if_hash_stale(md):
+                console.print(f"[yellow]Downgraded stale trust_tier:[/yellow] {md.as_posix()}")
+
+    okf_report = validate_vault_okf(vault, write_review_queue=write_queue)
+    slop_report = lint_vault_slop(vault)
+    diagnostics = okf_report.diagnostics + slop_report.diagnostics
+
+    for diag in diagnostics:
+        color = "red" if diag.severity == "error" else "yellow"
+        console.print(f"[{color}]{diag.format_line()}[/{color}]")
+
+    errors = okf_report.error_count + slop_report.error_count
+    warnings = okf_report.warning_count + slop_report.warning_count
+    console.print(f"Summary: {errors} error(s), {warnings} warning(s).")
+    if errors > 0:
+        raise typer.Exit(code=1)
+
+
+@app.command("promote-trust")
+def cmd_promote_trust(
+    file: Annotated[Path, typer.Argument(help="Markdown file inside wiki/ to certify.")],
+    human: Annotated[str, typer.Option("--human", help="Human researcher ID (e.g. bill).")],
+) -> None:
+    """Certify an OKF card as human-reviewed with a canonical body SHA-256 hash."""
+    try:
+        promote_to_human_reviewed(file, human)
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=2) from exc
+
+    vault_root = _infer_vault_from_wiki_file(file)
+    if vault_root is not None:
+        validate_vault_okf(vault_root, write_review_queue=True)
+    console.print(f"[green]Promoted[/green] {file.as_posix()} -> human-reviewed (human:{human})")
+
+
+@app.command("lint-figure")
+def cmd_lint_figure(
+    target: Annotated[Path, typer.Argument(help="Python plot script, SVG, or PNG file.")],
+    venue: Annotated[
+        str, typer.Option("--venue", help="Target venue preset in tokens.yml.")
+    ] = "dfg-a4",
+) -> None:
+    """Validate a plot script (.py), vector (.svg), or preview (.png) against tokens.yml."""
+    suffix = target.suffix.lower()
+    if suffix == ".py":
+        report = lint_plot_script(target, venue=venue)
+    elif suffix == ".svg":
+        report = lint_svg_file(target, venue=venue)
+    elif suffix == ".png":
+        report = lint_png_file(target, venue=venue)
+    else:
+        console.print(f"[red]Unsupported figure extension: {suffix}[/red]")
+        raise typer.Exit(code=2)
+
+    for diag in report.diagnostics:
+        color = "red" if diag.severity == "error" else "yellow"
+        console.print(f"[{color}]{diag.format_line()}[/{color}]")
+    if not report.passed:
+        raise typer.Exit(code=1)
+    console.print(f"[green]Figure passed[/green] ({target.as_posix()} @ {venue})")
+
+
+@app.command("check-boundaries")
+def cmd_check_boundaries(
+    paths: Annotated[list[str] | None, typer.Argument(help="Paths to check.")] = None,
+    staged: Annotated[bool, typer.Option("--staged", help="Check git-staged files.")] = False,
+    actor: Annotated[
+        Actor, typer.Option("--actor", help="Actor identity: agent|pipeline|human.")
+    ] = "agent",
+    cloud: Annotated[
+        bool, typer.Option("--cloud/--local", help="Whether context uses cloud APIs.")
+    ] = True,
+    vault: Annotated[
+        Path | None, typer.Option("--vault", help="Optional vault root for raw/ checks.")
+    ] = None,
+) -> None:
+    """Enforce read-only raw/ and human-notes/ zones plus confidential/ air-gap."""
+    target_paths = list(paths or [])
+    if staged:
+        target_paths.extend(get_staged_paths(Path.cwd()))
+    report = check_paths_for_actor(target_paths, actor=actor, cloud_context=cloud, vault_root=vault)
+    for diag in report.diagnostics:
+        console.print(f"[red]{diag.format_line()}[/red]")
+    if not report.passed:
+        raise typer.Exit(code=1)
+    console.print("[green]Boundary check passed.[/green]")
+
+
+@app.command("sync-zotero")
+def cmd_sync_zotero(
+    vault: Annotated[Path, typer.Option("--vault", help="Target vault path.")] = Path(
+        "vault-starter"
+    ),
+    config_file: Annotated[
+        Path | None, typer.Option("--config", help="Optional research-os.yml.")
+    ] = None,
+    from_json: Annotated[
+        Path | None,
+        typer.Option("--from-json", help="Offline Zotero/BBT JSON bundle instead of Local API."),
+    ] = None,
+    extract_figures: Annotated[bool, typer.Option("--extract-figures/--no-extract-figures")] = True,
+) -> None:
+    """Deterministically stage Zotero papers, 6-color highlights, and PDFs into raw/papers/."""
+    cfg = ResearchOSConfig.load_for_vault(vault, explicit_config=config_file)
+    if from_json:
+        summary = sync_from_json_file(
+            vault,
+            from_json,
+            zotero_storage_dir=cfg.zotero_storage_dir,
+            extract_figures=extract_figures,
+        )
+    else:
+        summary = sync_zotero_items(
+            vault,
+            api_url=cfg.zotero_api_url,
+            watch_collections=cfg.zotero_watch_collections,
+            watch_tags=cfg.zotero_watch_tags,
+            zotero_storage_dir=cfg.zotero_storage_dir,
+            extract_figures=extract_figures,
+        )
+    offline_note = (
+        f", {len(summary.offline_missing_pdfs)} offline PDF(s) missing"
+        if summary.offline_missing_pdfs
+        else ""
+    )
+    console.print(
+        f"Zotero sync complete: {len(summary.staged_citekeys)} staged, "
+        f"{len(summary.skipped_unchanged)} unchanged, "
+        f"{summary.extracted_figures} figure(s) extracted{offline_note}."
+    )
+
+
+@app.command("register-figure")
+def cmd_register_figure(
+    fig_id: Annotated[str, typer.Option("--fig-id")],
+    title: Annotated[str, typer.Option("--title")],
+    claim: Annotated[str, typer.Option("--claim")],
+    vault: Annotated[Path, typer.Option("--vault")] = Path("vault-starter"),
+    origin: Annotated[FigureOrigin, typer.Option("--origin")] = "authored",
+    venue: Annotated[str | None, typer.Option("--venue")] = None,
+    palette: Annotated[str, typer.Option("--palette")] = "okabe-ito",
+    source_file: Annotated[Path | None, typer.Option("--source")] = None,
+    svg_file: Annotated[Path | None, typer.Option("--svg")] = None,
+    pdf_file: Annotated[Path | None, typer.Option("--pdf")] = None,
+    png_file: Annotated[Path | None, typer.Option("--png")] = None,
+    citekey: Annotated[str, typer.Option("--citekey")] = "",
+    variables: Annotated[list[str] | None, typer.Option("--variable", "--variables")] = None,
+    tags: Annotated[list[str] | None, typer.Option("--tag", "--tags")] = None,
+    git_repo: Annotated[str, typer.Option("--git-repo")] = "",
+    git_sha: Annotated[str, typer.Option("--git-sha")] = "",
+) -> None:
+    """Register an authored or extracted figure into the Lifelong Figure Vault."""
+    cfg = ResearchOSConfig.load_for_vault(vault)
+    resolved_venue = venue or cfg.default_venue
+    diags: list[Diagnostic] = []
+    try:
+        card = register_figure(
+            vault,
+            fig_id=fig_id,
+            title=title,
+            claim=claim,
+            origin=origin,
+            venue_preset=resolved_venue,
+            palette=palette,
+            source_file=source_file,
+            svg_file=svg_file,
+            pdf_file=pdf_file,
+            png_file=png_file,
+            source_citekey=citekey,
+            variables=list(variables or []),
+            tags=list(tags or []),
+            git_repo=git_repo,
+            git_sha=git_sha,
+            diagnostics_out=diags,
+        )
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    for diag in diags:
+        if diag.severity != "error":
+            console.print(f"[yellow]{diag.format_line()}[/yellow]")
+    console.print(f"[green]Registered figure card:[/green] {card.as_posix()}")
+
+
+@app.command("index-vault")
+def cmd_index_vault(
+    vault: Annotated[Path, typer.Argument(help="Path to OKF vault.")] = Path("vault-starter"),
+) -> None:
+    """Build or update local SQLite FTS5 index for instant BM25 retrieval."""
+    _cfg = ResearchOSConfig.load_for_vault(vault)
+    updated = build_fts_index(vault)
+    console.print(f"[green]Indexed[/green] {updated} updated file(s) in {vault.as_posix()}/.cache/")
+
+
+@app.command("search")
+def cmd_search(
+    vault: Annotated[Path, typer.Argument(help="Path to OKF vault.")],
+    query: Annotated[str, typer.Argument(help="Search query, citekey, or page stem.")],
+    mode: Annotated[Literal["bm25", "exact", "graph", "hybrid"], typer.Option("--mode")] = "bm25",
+    limit: Annotated[int, typer.Option("--limit")] = 10,
+) -> None:
+    """Execute Four-Route local retrieval (exact, graph, bm25, or hybrid)."""
+    _cfg = ResearchOSConfig.load_for_vault(vault)
+    if mode == "graph":
+        neighbors = graph_neighbors(vault, query)
+        console.print(f"Outbound links: {neighbors['outbound']}")
+        console.print(f"Inbound backlinks: {neighbors['inbound']}")
+        return
+
+    if mode == "exact":
+        hits = exact_lookup(vault, query)
+    elif mode == "hybrid":
+        hits = qmd_search_or_fallback(vault, query, mode="hybrid", limit=limit)
+    else:
+        hits = fts_search(vault, query, limit=limit)
+
+    table = Table(title=f"Search ({mode}): {query}")
+    table.add_column("Path")
+    table.add_column("Type")
+    table.add_column("Trust")
+    table.add_column("Snippet")
+    for h in hits:
+        table.add_row(h.path, h.doc_type, h.trust_tier, h.snippet)
+    console.print(table)
+
+
+@app.command("log-disclosure")
+def cmd_log_disclosure(
+    model: Annotated[str, typer.Option("--model")],
+    task: Annotated[str, typer.Option("--task")],
+    vault: Annotated[Path | None, typer.Option("--vault")] = None,
+    log_path: Annotated[Path | None, typer.Option("--log")] = None,
+    harness: Annotated[str, typer.Option("--harness")] = "antigravity",
+    scope: Annotated[list[str] | None, typer.Option("--scope")] = None,
+    compliance_tier: Annotated[str, typer.Option("--compliance-tier")] = "amber-disclosed",
+    human_reviewer: Annotated[str | None, typer.Option("--human-reviewer")] = None,
+) -> None:
+    """Append an AI usage entry to AI_DISCLOSURE_LOG.tsv."""
+    resolved_vault = vault or Path(".")
+    cfg = (
+        ResearchOSConfig.load_for_vault(resolved_vault) if vault is not None else ResearchOSConfig()
+    )
+    target_log = log_path or (
+        (vault / "AI_DISCLOSURE_LOG.tsv") if vault is not None else Path("AI_DISCLOSURE_LOG.tsv")
+    )
+    reviewer = human_reviewer or (cfg.researcher_id if vault is not None else "pending")
+    append_disclosure_entry(
+        target_log,
+        harness=harness,
+        model=model,
+        task=task,
+        scope_paths=list(scope or []),
+        compliance_tier=compliance_tier,
+        human_reviewer=reviewer,
+    )
+    console.print(f"[green]Logged disclosure entry[/green] to {target_log.as_posix()}")
+
+
+@app.command("render-disclosure")
+def cmd_render_disclosure(
+    log_path: Annotated[Path, typer.Option("--log")] = Path("AI_DISCLOSURE_LOG.tsv"),
+    publisher: Annotated[str, typer.Option("--publisher")] = "dfg",
+) -> None:
+    """Render a publisher-compliant AI disclosure paragraph from AI_DISCLOSURE_LOG.tsv."""
+    console.print(render_disclosure_statement(log_path, publisher=publisher))
+
+
+if __name__ == "__main__":
+    app()

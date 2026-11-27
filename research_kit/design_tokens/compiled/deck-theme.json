@@ -1,0 +1,29 @@
+{
+  "aspect_ratio": "16x9",
+  "width_in": 13.333,
+  "height_in": 7.5,
+  "headline_font": "Arial",
+  "headline_pt": 24,
+  "headline_max_words": 14,
+  "body_font": "Arial",
+  "body_pt": 14,
+  "colors": {
+    "primary": "#0072B2",
+    "accent": "#D55E00",
+    "success": "#009E73",
+    "warning": "#E69F00",
+    "muted": "#5C6670",
+    "background": "#FFFFFF",
+    "surface": "#F6F8FA",
+    "text": "#1B1F23"
+  },
+  "categorical": [
+    "#0072B2",
+    "#E69F00",
+    "#009E73",
+    "#CC79A7",
+    "#56B4E9",
+    "#D55E00",
+    "#000000"
+  ]
+}

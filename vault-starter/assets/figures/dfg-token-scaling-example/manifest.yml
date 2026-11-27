@@ -1,0 +1,20 @@
+fig_id: dfg-token-scaling-example
+title: Deterministic Preprocessing Token Cost Scaling
+origin: authored
+venue_preset: dfg-a4
+palette: okabe-ito
+source_citekey: ''
+variables:
+- batch_size
+- token_cost_ratio
+git_repo: ''
+git_sha: ''
+registered_at_utc: '2026-11-27T22:42:19Z'
+files:
+  source: assets/figures/dfg-token-scaling-example/source.py
+  svg: assets/figures/dfg-token-scaling-example/figure.svg
+  png: assets/figures/dfg-token-scaling-example/preview.png
+sha256:
+  source.py: d4a4ac996578fd52ff29d2353e9b8d8d96119282f0b077013e2b1e2bb3088650
+  figure.svg: 92e9a763f129aa7845e413707abcdee08aa795cbbd53b5343e9c0e67ff76761a
+  preview.png: fea6e8cf52ce7f8ea1f4bb30e46bf06db81ab816f78f064d88e9fc8a0bb869c2

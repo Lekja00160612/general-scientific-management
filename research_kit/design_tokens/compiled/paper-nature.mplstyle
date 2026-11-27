@@ -1,0 +1,39 @@
+# Auto-compiled from tokens.yml for venue: nature
+# Nature Portfolio Standard Preset
+
+figure.figsize: 7.205, 4.467
+figure.dpi: 300
+savefig.dpi: 300
+savefig.bbox: tight
+savefig.pad_inches: 0.03
+
+# Co-editable vector text guarantees (never outline text to paths)
+svg.fonttype: none
+svg.hashsalt: 42
+pdf.fonttype: 42
+ps.fonttype: 42
+text.usetex: False
+
+# Typography (Office-safe stack)
+font.family: sans-serif
+font.sans-serif: Arial, Helvetica, DejaVu Sans
+font.size: 7.0
+axes.titlesize: 8.0
+axes.labelsize: 7.0
+xtick.labelsize: 5.0
+ytick.labelsize: 5.0
+legend.fontsize: 5.0
+
+# Colorblind-safe Okabe-Ito priority cycle
+axes.prop_cycle: cycler('color', ['0072B2', 'E69F00', '009E73', 'CC79A7', '56B4E9', 'D55E00', '000000'])
+lines.linewidth: 0.75
+lines.markersize: 5.0
+
+# Clean scientific axes
+axes.spines.top: False
+axes.spines.right: False
+axes.linewidth: 0.8
+axes.grid: True
+grid.alpha: 0.25
+grid.linestyle: --
+legend.frameon: False

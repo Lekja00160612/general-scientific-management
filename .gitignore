@@ -1,0 +1,38 @@
+# Python & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Pixi & local environments
+.pixi/
+.venv/
+
+# Local caches & search indexes
+.cache/
+*.sqlite
+*.sqlite3
+
+# Secrets, local machine overrides & confidential air-gap folders
+.env
+.env.*
+**/confidential/
+**/research-os.local.yml
+
+# Copyrighted binary captures (backed up via restic + rclone, never Git)
+**/raw/**/*.pdf
+**/raw/books/**/*.epub
+**/raw/papers/**/extracted_figures/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.obsidian/workspace*.json

@@ -1,0 +1,28 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: pixi run ruff check research_kit tests
+        language: system
+        pass_filenames: false
+      - id: ruff-format
+        name: ruff format check
+        entry: pixi run ruff format --check research_kit tests
+        language: system
+        pass_filenames: false
+      - id: mypy-strict
+        name: mypy strict
+        entry: pixi run mypy research_kit
+        language: system
+        pass_filenames: false
+      - id: validate-vault
+        name: OKF & Anti-Slop Vault Gate
+        entry: pixi run validate-vault
+        language: system
+        pass_filenames: false
+      - id: check-boundaries
+        name: Boundary & Confidential Air-Gap Check
+        entry: pixi run python -m research_kit.cli check-boundaries --staged --actor human
+        language: system
+        pass_filenames: false

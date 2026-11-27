@@ -1,0 +1,85 @@
+name: Chair Scientific Design Tokens
+palette:
+  categorical:
+  - '#0072B2'
+  - '#E69F00'
+  - '#009E73'
+  - '#CC79A7'
+  - '#56B4E9'
+  - '#D55E00'
+  - '#000000'
+  semantic:
+    primary: '#0072B2'
+    accent: '#D55E00'
+    success: '#009E73'
+    warning: '#E69F00'
+    muted: '#5C6670'
+    background: '#FFFFFF'
+    surface: '#F6F8FA'
+    text: '#1B1F23'
+typography:
+  sans:
+  - Arial
+  - Helvetica
+  - DejaVu Sans
+  presentation:
+  - Arial
+  - Aptos
+  - DejaVu Sans
+  serif:
+  - Cambria
+  - Times New Roman
+  - DejaVu Serif
+  mono:
+  - Consolas
+  - DejaVu Sans Mono
+default_venue: dfg-a4
+venues:
+  dfg-a4:
+    description: DFG Sachbeihilfe / A4 Technical Report & Proposal Preset
+    full_width_mm: 159.0
+    half_width_mm: 77.0
+    max_height_mm: 220.0
+    body_pt: 10.0
+    min_pt: 8.0
+    label_pt: 10.0
+    panel_spec: (a)
+    min_dpi: 300
+    line_width_pt: 1.25
+    font_family: sans
+  chair-slide-16x9:
+    description: Internal Chair 16:9 Assertion-Evidence Presentation Preset
+    full_width_mm: 290.0
+    half_width_mm: 140.0
+    max_height_mm: 135.0
+    body_pt: 14.0
+    min_pt: 12.0
+    label_pt: 16.0
+    panel_spec: A
+    min_dpi: 200
+    line_width_pt: 2.0
+    font_family: presentation
+  nature:
+    description: Nature Portfolio Standard Preset
+    full_width_mm: 183.0
+    half_width_mm: 89.0
+    max_height_mm: 170.0
+    body_pt: 7.0
+    min_pt: 5.0
+    label_pt: 8.0
+    panel_spec: a
+    min_dpi: 300
+    line_width_pt: 0.75
+    font_family: sans
+  ieee:
+    description: IEEE Transactions Dual-Column Preset
+    full_width_mm: 181.9
+    half_width_mm: 88.9
+    max_height_mm: 230.0
+    body_pt: 9.0
+    min_pt: 7.0
+    label_pt: 9.0
+    panel_spec: (a)
+    min_dpi: 300
+    line_width_pt: 1.0
+    font_family: sans

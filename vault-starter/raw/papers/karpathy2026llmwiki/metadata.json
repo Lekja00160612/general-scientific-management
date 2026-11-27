@@ -1,0 +1,17 @@
+{
+  "citekey": "karpathy2026llmwiki",
+  "zotero_key": "STARTER01",
+  "title": "LLM Wiki Pattern: Bounded Write-Time Knowledge Synthesis",
+  "item_type": "report",
+  "date": "2026",
+  "doi": "",
+  "collections": ["99_Test-Sandbox"],
+  "tags": ["status/digested-wiki", "methodology"],
+  "pdf_path": null,
+  "pdf_missing_offline": false,
+  "needs_math_ocr": false,
+  "extracted_figures_count": 0,
+  "annotation_count": 1,
+  "synced_at_utc": "2026-11-27T00:00:00Z",
+  "content_sha256": "starter-seed-karpathy2026llmwiki"
+}

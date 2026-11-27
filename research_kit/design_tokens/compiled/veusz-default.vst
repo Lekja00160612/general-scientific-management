@@ -1,0 +1,7 @@
+# Auto-compiled Veusz stylesheet from tokens.yml
+Set('colorTheme', ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#000000'])
+Set('StyleSheet/Font/font', 'Arial')
+Set('StyleSheet/Font/size', '10pt')
+Set('StyleSheet/xy/PlotLine/width', '1.25pt')
+Set('StyleSheet/axis/Line/width', '0.8pt')
+Set('StyleSheet/axis/MajorTicks/width', '0.8pt')

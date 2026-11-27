@@ -1,0 +1,14 @@
+researcher_id: "chair-member"
+hardware_profile: "laptop-4gb"
+local_llm_endpoint: "http://127.0.0.1:11434/v1"
+local_llm_model: "qwen3:4b"
+zotero_api_url: "http://127.0.0.1:23119"
+zotero_watch_collections:
+  - "99_Test-Sandbox"
+  - "10_Active-Projects"
+  - "20_Reading-Books"
+zotero_watch_tags:
+  - "status/to-digest"
+  - "status/reading"
+default_venue: "dfg-a4"
+vault_path: "vault-starter"

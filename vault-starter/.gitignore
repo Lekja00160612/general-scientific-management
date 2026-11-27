@@ -1,0 +1,11 @@
+raw/**/*.pdf
+raw/books/**/*.epub
+raw/papers/**/extracted_figures/
+confidential/
+.cache/
+*.sqlite
+*.sqlite3
+.obsidian/workspace*.json
+research-os.local.yml
+.env
+.env.*

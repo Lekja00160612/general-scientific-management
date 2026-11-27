@@ -1,0 +1,39 @@
+# Auto-compiled from tokens.yml for venue: chair-slide-16x9
+# Internal Chair 16:9 Assertion-Evidence Presentation Preset
+
+figure.figsize: 11.417, 5.315
+figure.dpi: 200
+savefig.dpi: 200
+savefig.bbox: tight
+savefig.pad_inches: 0.03
+
+# Co-editable vector text guarantees (never outline text to paths)
+svg.fonttype: none
+svg.hashsalt: 42
+pdf.fonttype: 42
+ps.fonttype: 42
+text.usetex: False
+
+# Typography (Office-safe stack)
+font.family: sans-serif
+font.sans-serif: Arial, Aptos, DejaVu Sans
+font.size: 14.0
+axes.titlesize: 16.0
+axes.labelsize: 14.0
+xtick.labelsize: 12.0
+ytick.labelsize: 12.0
+legend.fontsize: 12.0
+
+# Colorblind-safe Okabe-Ito priority cycle
+axes.prop_cycle: cycler('color', ['0072B2', 'E69F00', '009E73', 'CC79A7', '56B4E9', 'D55E00', '000000'])
+lines.linewidth: 2.0
+lines.markersize: 5.0
+
+# Clean scientific axes
+axes.spines.top: False
+axes.spines.right: False
+axes.linewidth: 0.8
+axes.grid: True
+grid.alpha: 0.25
+grid.linestyle: --
+legend.frameon: False
