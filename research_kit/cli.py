@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, Literal
 
+import copier
 import typer
 from rich.console import Console
 from rich.table import Table
@@ -12,7 +13,12 @@ from rich.table import Table
 from research_kit.config import ResearchOSConfig
 from research_kit.design_tokens.compile_tokens import compile_tokens
 from research_kit.models import Diagnostic
+from research_kit.pipelines.deck_builder import build_deck_pptx
+from research_kit.pipelines.feynman_probe import run_feynman_probe
 from research_kit.pipelines.figure_catalog import FigureOrigin, register_figure
+from research_kit.pipelines.goals import add_project_goal, list_project_goals
+from research_kit.pipelines.graduate import graduate_project
+from research_kit.pipelines.myst_xref import build_vault_xref, compile_paper_typst_pdf
 from research_kit.pipelines.search_index import (
     build_fts_index,
     exact_lookup,
@@ -20,6 +26,7 @@ from research_kit.pipelines.search_index import (
     graph_neighbors,
     qmd_search_or_fallback,
 )
+from research_kit.pipelines.vault_indexes import rebuild_vault_indexes
 from research_kit.pipelines.zotero_sync import sync_from_json_file, sync_zotero_items
 from research_kit.validators.check_boundaries import Actor, check_paths_for_actor, get_staged_paths
 from research_kit.validators.disclosure_log import (
@@ -40,6 +47,8 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 console = Console()
+
+_TEMPLATES_ROOT = Path(__file__).resolve().parent.parent / "templates"
 
 
 def _infer_vault_from_wiki_file(file: Path) -> Path | None:
@@ -269,6 +278,187 @@ def cmd_index_vault(
     _cfg = ResearchOSConfig.load_for_vault(vault)
     updated = build_fts_index(vault)
     console.print(f"[green]Indexed[/green] {updated} updated file(s) in {vault.as_posix()}/.cache/")
+
+
+@app.command("rebuild-indexes")
+def cmd_rebuild_indexes(
+    vault: Annotated[Path, typer.Argument(help="Path to OKF vault.")] = Path("vault-starter"),
+) -> None:
+    """Regenerate deterministic `wiki/index.md`, `wiki/figures/index.md`, and `review-queue.md`."""
+    _cfg = ResearchOSConfig.load_for_vault(vault)
+    written = rebuild_vault_indexes(vault)
+    for p in written:
+        console.print(f"[green]Rebuilt[/green] {p.as_posix()}")
+
+
+@app.command("build-xref")
+def cmd_build_xref(
+    vault: Annotated[Path, typer.Argument(help="Path to OKF vault.")] = Path("vault-starter"),
+) -> None:
+    """Generate `wiki/myst.xref.json` for cross-plane MyST figure and concept transclusion."""
+    _cfg = ResearchOSConfig.load_for_vault(vault)
+    xref_path = build_vault_xref(vault)
+    console.print(f"[green]Built MyST xref manifest:[/green] {xref_path.as_posix()}")
+
+
+@app.command("compile-paper")
+def cmd_compile_paper(
+    paper_dir: Annotated[Path, typer.Argument(help="Path to Plane 2 paper/ directory.")],
+    output: Annotated[Path | None, typer.Option("--output", "-o")] = None,
+    template: Annotated[Path | None, typer.Option("--template")] = None,
+) -> None:
+    """Compile Plane 2 `main.md` into `build/paper.pdf` via the `dfg-a4` Typst template."""
+    pdf_path = compile_paper_typst_pdf(paper_dir, output_pdf=output, template_typ=template)
+    console.print(f"[green]Compiled PDF:[/green] {pdf_path.as_posix()}")
+
+
+@app.command("graduate")
+def cmd_graduate(
+    plane2_dir: Annotated[Path, typer.Argument(help="Path to Plane 2 project directory.")],
+    vault: Annotated[Path, typer.Option("--vault")] = Path("vault-starter"),
+    tag: Annotated[str, typer.Option("--tag")] = "",
+    doi: Annotated[str, typer.Option("--doi")] = "",
+    allow_dirty: Annotated[bool, typer.Option("--allow-dirty")] = False,
+) -> None:
+    """Distill Plane 2 figures and synthesis results upward into Plane 1 OKF vault."""
+    cfg = ResearchOSConfig.load_for_vault(vault)
+    try:
+        res = graduate_project(
+            plane2_dir,
+            vault,
+            tag=tag,
+            doi=doi,
+            allow_dirty=allow_dirty,
+            researcher_id=cfg.researcher_id,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(
+        f"[green]Graduated[/green] {plane2_dir.name} ({res['git_sha']}) -> {res['synthesis']}"
+    )
+
+
+@app.command("build-deck")
+def cmd_build_deck(
+    deck_yml: Annotated[Path, typer.Argument(help="Path to declarative deck.yml.")],
+    vault: Annotated[Path | None, typer.Option("--vault")] = None,
+    output: Annotated[Path | None, typer.Option("--output", "-o")] = None,
+    qa: Annotated[bool, typer.Option("--qa/--no-qa")] = True,
+    require_qa: Annotated[bool, typer.Option("--require-qa")] = False,
+    soffice_bin: Annotated[str | None, typer.Option("--soffice")] = None,
+) -> None:
+    """Lint `deck.yml`, build editable `chair-slide-16x9` `.pptx`, and render QA PNGs."""
+    try:
+        pptx_path, qa_pngs, report = build_deck_pptx(
+            deck_yml,
+            output_pptx=output,
+            vault_root=vault,
+            run_qa=qa,
+            require_qa=require_qa,
+            soffice_bin=soffice_bin,
+        )
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    for diag in report.diagnostics:
+        color = "red" if diag.severity == "error" else "yellow"
+        console.print(f"[{color}]{diag.format_line()}[/{color}]")
+    if not report.passed:
+        raise typer.Exit(code=1)
+    console.print(f"[green]Built deck:[/green] {pptx_path.as_posix()} ({len(qa_pngs)} QA PNG(s))")
+
+
+@app.command("probe")
+def cmd_probe(
+    card: Annotated[Path, typer.Argument(help="Path to OKF card containing python/sympy probe.")],
+    vault: Annotated[Path | None, typer.Option("--vault")] = None,
+) -> None:
+    """Run embedded Python/SymPy Feynman-probe checks on an OKF card."""
+    researcher_id = "researcher"
+    if vault is not None:
+        researcher_id = ResearchOSConfig.load_for_vault(vault).researcher_id
+    passed, messages = run_feynman_probe(card, vault_root=vault, researcher_id=researcher_id)
+    for msg in messages:
+        color = "green" if passed else "red"
+        console.print(f"[{color}]{msg}[/{color}]")
+    if not passed:
+        raise typer.Exit(code=1)
+
+
+@app.command("add-goal")
+def cmd_add_goal(
+    vault: Annotated[Path, typer.Argument(help="Path to OKF vault.")],
+    title: Annotated[str, typer.Option("--title")],
+    slug: Annotated[str, typer.Option("--slug")] = "",
+    venue: Annotated[str, typer.Option("--venue")] = "dfg-a4",
+    question: Annotated[list[str] | None, typer.Option("--question", "-q")] = None,
+    plane2_repo: Annotated[str, typer.Option("--plane2-repo")] = "",
+) -> None:
+    """Register a `ProjectGoal` OKF card under `wiki/goals/`."""
+    cfg = ResearchOSConfig.load_for_vault(vault)
+    card = add_project_goal(
+        vault,
+        title=title,
+        slug=slug,
+        target_venue=venue,
+        key_questions=list(question or []),
+        plane2_repo=plane2_repo,
+        researcher_id=cfg.researcher_id,
+    )
+    console.print(f"[green]Added goal:[/green] {card.as_posix()}")
+
+
+@app.command("list-goals")
+def cmd_list_goals(
+    vault: Annotated[Path, typer.Argument(help="Path to OKF vault.")] = Path("vault-starter"),
+    status: Annotated[str, typer.Option("--status")] = "active",
+) -> None:
+    """List ProjectGoal cards in `wiki/goals/`."""
+    goals = list_project_goals(vault, status_filter=status)
+    table = Table(title=f"Project Goals ({status})")
+    table.add_column("Goal ID")
+    table.add_column("Title")
+    table.add_column("Venue")
+    table.add_column("Questions")
+    for g in goals:
+        table.add_row(g["goal_id"], g["title"], g["target_venue"], str(len(g["key_questions"])))
+    console.print(table)
+
+
+@app.command("scaffold")
+def cmd_scaffold(
+    kind: Annotated[Literal["vault", "project", "book-lab"], typer.Argument()],
+    dest: Annotated[Path, typer.Argument(help="Destination directory to create.")],
+    data: Annotated[list[str] | None, typer.Option("--data", "-d")] = None,
+    defaults: Annotated[bool, typer.Option("--defaults/--prompt")] = True,
+    overwrite: Annotated[bool, typer.Option("--overwrite")] = False,
+) -> None:
+    """Scaffold a Plane 1 vault, Plane 2 project, or Book Lab via Copier."""
+    tpl_map = {
+        "vault": _TEMPLATES_ROOT / "plane1-vault",
+        "project": _TEMPLATES_ROOT / "plane2-project",
+        "book-lab": _TEMPLATES_ROOT / "book-lab",
+    }
+    tpl_dir = tpl_map[kind]
+    parsed_data: dict[str, str] = {}
+    for item in data or []:
+        if "=" not in item:
+            console.print(f"[red]Invalid --data '{item}', expected KEY=VALUE[/red]")
+            raise typer.Exit(code=2)
+        k, v = item.split("=", 1)
+        parsed_data[k.strip()] = v.strip()
+
+    copier.run_copy(
+        str(tpl_dir),
+        str(dest),
+        data=parsed_data,
+        defaults=defaults,
+        overwrite=overwrite,
+        unsafe=False,
+    )
+    console.print(f"[green]Scaffolded {kind}:[/green] {dest.as_posix()}")
 
 
 @app.command("search")

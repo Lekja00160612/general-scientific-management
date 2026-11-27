@@ -17,6 +17,7 @@ WORD_BUDGETS: dict[str, int] = {
     "BookChapter": 1200,
     "Computation": 800,
     "FigureResource": 400,
+    "ProjectGoal": 1000,
 }
 
 MAX_H2_SECTIONS: dict[str, int] = {
@@ -73,7 +74,7 @@ def lint_vault_slop(vault_root: Path) -> ValidationReport:
     concept_entries: list[tuple[str, str, set[str]]] = []
 
     for path in sorted(wiki_dir.rglob("*.md")):
-        if not path.is_file() or path.name in EXEMPT_FILENAMES:
+        if not path.is_file() or path.name in EXEMPT_FILENAMES or path.parent.name == "logs":
             continue
         rel = path.relative_to(vault_root).as_posix()
         meta, body, err = read_markdown_with_frontmatter(path)

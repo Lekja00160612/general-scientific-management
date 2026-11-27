@@ -1,0 +1,46 @@
+_min_copier_version: "9.3.0"
+_subdirectory: template
+
+_skip_if_exists:
+  - "wiki/**"
+  - "human-notes/**"
+  - "raw/**"
+  - "confidential/**"
+  - "assets/figures/**"
+  - "research-os.yml"
+  - "research-os.local.yml"
+  - "AI_DISCLOSURE_LOG.tsv"
+
+chair_name:
+  type: str
+  help: Research chair or lab identifier
+  default: "chair-lab"
+
+vault_title:
+  type: str
+  help: Human-readable title for the OKF v0.3 vault
+  default: "Chair Scientific Knowledge Wiki"
+
+researcher_id:
+  type: str
+  help: Local researcher ID used for human-reviewed trust stamps
+  default: "researcher"
+
+hardware_profile:
+  type: str
+  help: Local inference hardware profile
+  choices:
+    - laptop-4gb
+    - workstation-16gb
+    - remote-chair-gpu
+  default: laptop-4gb
+
+default_venue:
+  type: str
+  help: Default figure and publishing preset
+  choices:
+    - dfg-a4
+    - chair-slide-16x9
+    - nature
+    - ieee
+  default: dfg-a4

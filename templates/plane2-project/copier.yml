@@ -1,0 +1,31 @@
+_min_copier_version: "9.3.0"
+_subdirectory: template
+
+_skip_if_exists:
+  - "project-deps.toml"
+  - "data/**"
+  - "src/**"
+  - "notebooks/**"
+  - "paper/main.md"
+  - "paper/references.bib"
+  - "slides/deck.yml"
+
+project_slug:
+  type: str
+  help: Project folder/package slug (e.g. 2026-pinn-solver)
+  default: "2026-research-project"
+
+project_title:
+  type: str
+  help: Human-readable title for the manuscript and slide deck
+  default: "Computational Scientific Study"
+
+author_name:
+  type: str
+  help: Primary author name
+  default: "Chair Researcher"
+
+plane1_vault_path:
+  type: str
+  help: Relative path from paper/ to Plane 1 wiki/ directory
+  default: "../../vault-starter/wiki"

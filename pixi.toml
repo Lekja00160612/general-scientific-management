@@ -1,6 +1,6 @@
 [workspace]
 name = "scientific-research-life"
-version = "0.1.0"
+version = "0.2.0"
 description = "Chair-cloneable Scientific Wiki-LLM & Lifelong Research Operating System"
 channels = ["conda-forge"]
 platforms = ["win-64", "linux-64", "linux-aarch64", "osx-arm64"]
@@ -8,8 +8,10 @@ platforms = ["win-64", "linux-64", "linux-aarch64", "osx-arm64"]
 [dependencies]
 python = ">=3.12,<3.13"
 pip = "*"
+copier = ">=9.3"
 pandoc = "*"
 pre-commit = "*"
+python-pptx = "*"
 ruff = "*"
 mypy = "*"
 pytest = "*"
@@ -18,11 +20,13 @@ pillow = "*"
 pyyaml = "*"
 httpx = "*"
 rich = "*"
+sympy = "*"
 typer = "*"
 
 [pypi-dependencies]
 research-kit = { path = ".", editable = true }
 marimo = ">=0.18"
+mystmd = ">=1.3"
 pymupdf = ">=1.25"
 pymupdf4llm = ">=0.0.17"
 types-pyyaml = "*"
@@ -36,4 +40,6 @@ format-check = "ruff format --check research_kit tests"
 validate-vault = "python -m research_kit.cli validate-vault vault-starter"
 sync-zotero = "python -m research_kit.cli sync-zotero"
 index-vault = "python -m research_kit.cli index-vault vault-starter"
+rebuild-indexes = "python -m research_kit.cli rebuild-indexes vault-starter"
+build-xref = "python -m research_kit.cli build-xref vault-starter"
 ci-agent-boundaries = "python -m research_kit.cli check-boundaries --staged --actor agent --cloud"

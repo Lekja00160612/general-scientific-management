@@ -1,0 +1,14 @@
+filters:
+  and:
+    - file.inFolder("wiki/figures")
+    - type == "FigureResource"
+views:
+  - type: cards
+    name: "Figure Gallery"
+    order:
+      - fig_id
+      - title
+      - origin
+      - venue_preset
+      - trust_tier
+      - sources

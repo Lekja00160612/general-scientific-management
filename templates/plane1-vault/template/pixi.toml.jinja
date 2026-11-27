@@ -1,0 +1,15 @@
+[workspace]
+name = "{{ chair_name }}-vault"
+version = "0.1.0"
+channels = ["conda-forge"]
+platforms = ["win-64", "linux-64", "linux-aarch64", "osx-arm64"]
+
+[dependencies]
+python = ">=3.12,<3.13"
+
+[tasks]
+validate-vault = "research-kit validate-vault ."
+index-vault = "research-kit index-vault ."
+rebuild-indexes = "research-kit rebuild-indexes ."
+build-xref = "research-kit build-xref ."
+sync-zotero = "research-kit sync-zotero --vault ."

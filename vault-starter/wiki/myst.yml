@@ -1,0 +1,8 @@
+version: 1
+project:
+  id: chair-plane1-vault
+  title: "Chair Scientific Knowledge Wiki"
+  exclude:
+    - "logs/**"
+    - "inbox-queue.md"
+    - "review-queue.md"

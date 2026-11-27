@@ -1,0 +1,19 @@
+[workspace]
+name = "{{ project_slug }}"
+version = "0.1.0"
+channels = ["conda-forge"]
+platforms = ["win-64", "linux-64", "linux-aarch64", "osx-arm64"]
+
+[dependencies]
+python = ">=3.12,<3.13"
+matplotlib = "*"
+pytest = "*"
+
+[pypi-dependencies]
+marimo = ">=0.18"
+
+[tasks]
+build-artifacts = "python notebooks/analysis.py"
+build-paper = "research-kit compile-paper paper"
+build-slides = "research-kit build-deck slides/deck.yml"
+test = "pytest -q"

@@ -1,0 +1,14 @@
+jtex: v1
+title: dfg-a4
+description: DFG A4 Technical Report & Proposal Typst template consuming chair design tokens.
+version: 0.1.0
+license: Apache-2.0
+files:
+  - template.typ
+doc:
+  - id: title
+    required: true
+  - id: authors
+    required: false
+options: []
+parts: []

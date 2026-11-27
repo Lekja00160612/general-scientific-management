@@ -1,0 +1,16 @@
+[workspace]
+name = "{{ book_slug }}"
+version = "0.1.0"
+channels = ["conda-forge"]
+platforms = ["win-64", "linux-64", "linux-aarch64", "osx-arm64"]
+
+[dependencies]
+python = ">=3.12,<3.13"
+pytest = "*"
+sympy = "*"
+
+[pypi-dependencies]
+marimo = ">=0.18"
+
+[tasks]
+test = "pytest -q"

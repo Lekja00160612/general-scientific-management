@@ -43,6 +43,24 @@ superseded_by: ""   # optional: target slug when merged/retired
 ---
 ```
 
+## `ProjectGoal` (`wiki/goals/<slug>.md`, max 1000 prose words)
+```yaml
+---
+type: ProjectGoal
+okf_version: "0.3"
+title: "Research Goal Title"
+goal_id: "<slug>"
+status: active      # active | paused | graduated
+trust_tier: machine-confirmed
+plane2_repo: ""
+target_venue: dfg-a4
+key_questions:
+  - "Falsifiable research question"
+linked_concepts: []
+linked_papers: []
+---
+```
+
 ## `Synthesis` (`wiki/syntheses/<slug>.md`, max 1500 prose words)
 Requires non-empty `sources: [...]` and inline `[@citekey]` citations.
 

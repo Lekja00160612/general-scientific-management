@@ -1,0 +1,13 @@
+version: 1
+project:
+  title: "{{ project_title }}"
+  authors:
+    - name: "{{ author_name }}"
+  references:
+    plane1: "{{ plane1_vault_path }}"
+  bibliography:
+    - references.bib
+  exports:
+    - format: typst
+      template: ../../templates/typst/dfg-a4
+      output: build/paper.pdf

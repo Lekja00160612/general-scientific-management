@@ -21,14 +21,19 @@ typography:
   sans:
   - Arial
   - Helvetica
+  - Liberation Sans
+  - Noto Sans
   - DejaVu Sans
   presentation:
   - Arial
   - Aptos
+  - Liberation Sans
+  - Noto Sans
   - DejaVu Sans
   serif:
   - Cambria
   - Times New Roman
+  - Liberation Serif
   - DejaVu Serif
   mono:
   - Consolas

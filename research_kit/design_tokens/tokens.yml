@@ -43,9 +43,9 @@ colormaps:
     - "spectral"
 
 fonts:
-  sans: ["Arial", "Helvetica", "DejaVu Sans"]
-  presentation: ["Arial", "Aptos", "DejaVu Sans"]
-  serif: ["Cambria", "Times New Roman", "DejaVu Serif"]
+  sans: ["Arial", "Helvetica", "Liberation Sans", "Noto Sans", "DejaVu Sans"]
+  presentation: ["Arial", "Aptos", "Liberation Sans", "Noto Sans", "DejaVu Sans"]
+  serif: ["Cambria", "Times New Roman", "Liberation Serif", "DejaVu Serif"]
   mono: ["Consolas", "DejaVu Sans Mono"]
 
 venues:

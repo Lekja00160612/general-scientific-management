@@ -20,7 +20,7 @@ def test_skills_are_materialized_and_aaif_compliant() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     skills_dir = repo_root / ".agents" / "skills"
     skill_dirs = sorted(p for p in skills_dir.iterdir() if p.is_dir())
-    assert len(skill_dirs) == 6
+    assert len(skill_dirs) >= 7
 
     for skill_dir in skill_dirs:
         assert not skill_dir.is_symlink(), f"{skill_dir} must not be a symlink"

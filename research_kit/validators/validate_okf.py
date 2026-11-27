@@ -27,6 +27,7 @@ OKF_ALLOWED_TYPES = {
     "BookChapter",
     "Computation",
     "FigureResource",
+    "ProjectGoal",
 }
 
 OKF_ALLOWED_TRUST_TIERS = {"unverified", "machine-confirmed", "human-reviewed"}
@@ -187,7 +188,7 @@ def validate_vault_okf(
 
     for path in files:
         rel = _rel_posix(path, vault_root)
-        if path.name in EXEMPT_FILENAMES:
+        if path.name in EXEMPT_FILENAMES or path.parent.name == "logs":
             continue
 
         meta, body, err = read_markdown_with_frontmatter(path)

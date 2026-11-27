@@ -1,0 +1,7 @@
+/* Unified Zotero 10 <-> ZotLit v2 <-> Obsidian 1.14 Six-Color Highlight Grammar */
+mark[data-color="yellow"], .hl-yellow { background-color: rgba(255, 212, 0, 0.35); }
+mark[data-color="green"],  .hl-green  { background-color: rgba(95, 178, 54, 0.30); }
+mark[data-color="blue"],   .hl-blue   { background-color: rgba(46, 168, 229, 0.30); }
+mark[data-color="orange"], .hl-orange { background-color: rgba(241, 152, 55, 0.35); }
+mark[data-color="red"],    .hl-red    { background-color: rgba(255, 102, 102, 0.35); }
+mark[data-color="purple"], .hl-purple { background-color: rgba(162, 138, 229, 0.35); }

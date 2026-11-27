@@ -69,7 +69,11 @@ def build_fts_index(vault_root: Path) -> int:
         indexed_count = 0
 
         for md_path in sorted(wiki_dir.rglob("*.md")):
-            if not md_path.is_file() or md_path.name in EXEMPT_FILENAMES:
+            if (
+                not md_path.is_file()
+                or md_path.name in EXEMPT_FILENAMES
+                or md_path.parent.name == "logs"
+            ):
                 continue
             rel = md_path.relative_to(vault_root).as_posix()
             seen.add(rel)
@@ -174,7 +178,11 @@ def exact_lookup(vault_root: Path, token: str) -> list[SearchHit]:
     hits: list[SearchHit] = []
     needle = token.lower()
     for md_path in sorted(wiki_dir.rglob("*.md")):
-        if not md_path.is_file() or md_path.name in EXEMPT_FILENAMES:
+        if (
+            not md_path.is_file()
+            or md_path.name in EXEMPT_FILENAMES
+            or md_path.parent.name == "logs"
+        ):
             continue
         rel = md_path.relative_to(vault_root).as_posix()
         text = md_path.read_text(encoding="utf-8")
@@ -204,7 +212,11 @@ def graph_neighbors(vault_root: Path, target_stem_or_rel: str) -> dict[str, list
     inbound: list[str] = []
 
     for md_path in sorted(wiki_dir.rglob("*.md")):
-        if not md_path.is_file() or md_path.name in EXEMPT_FILENAMES:
+        if (
+            not md_path.is_file()
+            or md_path.name in EXEMPT_FILENAMES
+            or md_path.parent.name == "logs"
+        ):
             continue
         rel = md_path.relative_to(vault_root).as_posix()
         text = md_path.read_text(encoding="utf-8")

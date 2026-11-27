@@ -1,0 +1,3 @@
+# Project-specific dependencies (non-templated so copier update never hits merge conflicts)
+[dependencies]
+extra = []

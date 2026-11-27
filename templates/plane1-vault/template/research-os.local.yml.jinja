@@ -1,0 +1,6 @@
+researcher_id: "{{ researcher_id }}"
+hardware_profile: "{{ hardware_profile }}"
+local_llm_endpoint: "http://127.0.0.1:11434/v1"
+local_llm_model: "{% if hardware_profile == 'workstation-16gb' %}gemma4:12b{% elif hardware_profile == 'remote-chair-gpu' %}qwen3.6-35b-a3b{% else %}qwen3:4b{% endif %}"
+ollama_num_ctx: 4096
+zotero_api_url: "http://127.0.0.1:23119"

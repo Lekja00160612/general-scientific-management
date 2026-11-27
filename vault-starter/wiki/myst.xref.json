@@ -1,0 +1,42 @@
+{
+  "version": "1",
+  "myst": "1.3.0",
+  "references": [
+    {
+      "identifier": "bounded-autonomy-okf",
+      "kind": "concept",
+      "url": "/concepts/bounded-autonomy-okf",
+      "title": "Bounded Autonomy and OKF v0.3 Trust Tiers",
+      "data": "concepts/bounded-autonomy-okf.md"
+    },
+    {
+      "identifier": "dfg-token-scaling-example",
+      "kind": "figureresource",
+      "url": "/figures/dfg-token-scaling-example",
+      "title": "Deterministic Preprocessing Token Cost Scaling",
+      "data": "figures/dfg-token-scaling-example.md"
+    },
+    {
+      "identifier": "fig-dfg-token-scaling-example",
+      "kind": "figure",
+      "url": "/figures/dfg-token-scaling-example#fig-dfg-token-scaling-example",
+      "title": "Deterministic Preprocessing Token Cost Scaling",
+      "data": "figures/dfg-token-scaling-example.md",
+      "asset": "assets/figures/dfg-token-scaling-example/figure.svg"
+    },
+    {
+      "identifier": "index",
+      "kind": "bundleindex",
+      "url": "/figures/index",
+      "title": "Lifelong Figure & Visualization Vault",
+      "data": "figures/index.md"
+    },
+    {
+      "identifier": "index",
+      "kind": "bundleindex",
+      "url": "/index",
+      "title": "Chair Scientific Knowledge Wiki (Starter Vault)",
+      "data": "index.md"
+    }
+  ]
+}

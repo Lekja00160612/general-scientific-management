@@ -17,8 +17,8 @@ Autonomously ingest human-curated Zotero papers into the OKF v0.3 knowledge wiki
 ## Procedure
 1. **Deterministic Staging (Zero LLM Tokens):**
    Run `pixi run research-kit sync-zotero --vault <vault>`. Inspect `<vault>/wiki/inbox-queue.md` for newly staged `raw/papers/<citekey>/` folders.
-2. **Search Existing Wiki First (Edit-Over-Add):**
-   For each staged `<citekey>`, read `metadata.json`, `annotations.md`, and relevant excerpts of `fulltext.md`. Run `pixi run research-kit search <vault> "<topic>" --mode bm25` to locate existing `wiki/concepts/` and `wiki/methods/` pages.
+2. **Search Existing Wiki & Active Goals First (Edit-Over-Add):**
+   For each staged `<citekey>`, read `metadata.json`, `annotations.md`, and relevant excerpts of `fulltext.md`. Run `pixi run research-kit list-goals <vault>` and `pixi run research-kit search <vault> "<topic>" --mode bm25` to map the paper to active research questions and locate existing `wiki/concepts/` and `wiki/methods/` pages.
 3. **Compile Budgeted Literature Card:**
    Write `<vault>/wiki/literature/<citekey>.md` (`type: LiteratureNote`, `trust_tier: machine-confirmed`, `sources: [<citekey>]`).
    - Respect effort symmetry (`<= 900` prose words, `<= 6` H2 sections).
