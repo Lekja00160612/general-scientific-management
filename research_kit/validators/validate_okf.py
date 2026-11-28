@@ -502,6 +502,157 @@ def validate_vault_okf(
             red_flags=review_red_flags,
         )
 
+    books_root = vault_root / "books"
+    if books_root.exists():
+        for book_dir in sorted(p for p in books_root.iterdir() if p.is_dir()):
+            if (book_dir / "book.yml").exists():
+                b_rep = validate_book_capsule(book_dir, vault_root=vault_root)
+                report.extend(b_rep.diagnostics)
+
+    return report
+
+
+def validate_book_capsule(
+    book_dir: Path,
+    *,
+    vault_root: Path | None = None,
+) -> ValidationReport:
+    """Validate an extensible Book Capsule (`book.yml` + `chapters/*.md`)."""
+    report = ValidationReport()
+    base_root = vault_root or book_dir.parent.parent
+    manifest_path = book_dir / "book.yml"
+    rel_prefix = (
+        book_dir.relative_to(base_root).as_posix()
+        if book_dir.is_relative_to(base_root)
+        else book_dir.name
+    )
+
+    if not manifest_path.exists():
+        report.diagnostics.append(
+            Diagnostic(
+                file=f"{rel_prefix}/book.yml",
+                code="BOOK-MISSING-MANIFEST",
+                severity="error",
+                message="Book capsule is missing required book.yml manifest.",
+                hint="Initialize via 'research-kit init-book' or add book.yml.",
+            )
+        )
+        return report
+
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
+    if not isinstance(manifest, dict) or not manifest.get("book_id") or not manifest.get("title"):
+        report.diagnostics.append(
+            Diagnostic(
+                file=f"{rel_prefix}/book.yml",
+                code="BOOK-INVALID-MANIFEST",
+                severity="error",
+                message="book.yml must define non-empty 'book_id' and 'title'.",
+                hint="Add book_id and title keys to book.yml.",
+            )
+        )
+
+    chapters_dir = book_dir / "chapters"
+    if not chapters_dir.exists():
+        return report
+
+    for md_path in sorted(chapters_dir.glob("*.md")):
+        if not md_path.is_file() or md_path.name in EXEMPT_FILENAMES:
+            continue
+        rel = (
+            md_path.relative_to(base_root).as_posix()
+            if md_path.is_relative_to(base_root)
+            else md_path.name
+        )
+        meta, body, err = read_markdown_with_frontmatter(md_path)
+        if err:
+            report.diagnostics.append(
+                Diagnostic(
+                    file=rel,
+                    code="OKF-YAML-ERROR",
+                    severity="error",
+                    message=err,
+                    hint="Fix YAML frontmatter syntax.",
+                )
+            )
+            continue
+        if meta is None:
+            report.diagnostics.append(
+                Diagnostic(
+                    file=rel,
+                    code="OKF-MISSING-FRONTMATTER",
+                    severity="error",
+                    message="Book chapter card is missing YAML frontmatter.",
+                    hint="Add leading --- frontmatter with type: BookChapter and trust_tier.",
+                )
+            )
+            continue
+
+        doc_type = str(meta.get("type") or "")
+        if doc_type not in OKF_ALLOWED_TYPES:
+            report.diagnostics.append(
+                Diagnostic(
+                    file=rel,
+                    code="OKF-INVALID-TYPE",
+                    severity="error",
+                    message=f"Invalid or missing OKF 'type': {meta.get('type')!r}.",
+                    hint="Set 'type: BookChapter' (or 'BundleIndex' for chapters/index.md).",
+                )
+            )
+
+        trust = str(meta.get("trust_tier") or "")
+        if trust not in OKF_ALLOWED_TRUST_TIERS:
+            report.diagnostics.append(
+                Diagnostic(
+                    file=rel,
+                    code="OKF-INVALID-TRUST",
+                    severity="error",
+                    message=f"Invalid or missing trust_tier: {trust!r}.",
+                    hint=(
+                        "Set trust_tier to 'unverified', 'machine-confirmed', or 'human-reviewed'."
+                    ),
+                )
+            )
+        elif trust == "human-reviewed":
+            verified_by = str(meta.get("verified_by", ""))
+            verified_hash = str(meta.get("verified_hash", ""))
+            if not verified_by.startswith("human:") or len(verified_by) <= 6:
+                report.diagnostics.append(
+                    Diagnostic(
+                        file=rel,
+                        code="OKF-FORGED-TRUST",
+                        severity="error",
+                        message="trust_tier 'human-reviewed' requires verified_by: human:<id>.",
+                        hint="Run 'research-kit promote-trust <file> --human <id>'.",
+                    )
+                )
+            elif verified_hash != compute_body_hash(body):
+                report.diagnostics.append(
+                    Diagnostic(
+                        file=rel,
+                        code="OKF-TRUST-STALE",
+                        severity="error",
+                        message="Body changed after human verification (verified_hash mismatch).",
+                        hint="Downgrade trust_tier to 'unverified' or re-run promote-trust.",
+                    )
+                )
+
+        scan_body = _strip_code_spans(body)
+        for m in _MDLINK_RE.finditer(scan_body):
+            href = m.group(1).strip()
+            if href.startswith(("http://", "https://", "mailto:", "xref:")):
+                continue
+            resolved = (md_path.parent / href).resolve()
+            if not resolved.exists():
+                report.diagnostics.append(
+                    Diagnostic(
+                        file=rel,
+                        code="OKF-DEAD-LINK",
+                        severity="error",
+                        message=f"Broken relative markdown link '{href}'.",
+                        hint="Verify the relative file path exists inside the book capsule.",
+                    )
+                )
+
     return report
 
 

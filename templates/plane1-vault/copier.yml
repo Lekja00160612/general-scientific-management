@@ -3,6 +3,7 @@ _subdirectory: template
 
 _skip_if_exists:
   - "wiki/**"
+  - "books/**"
   - "human-notes/**"
   - "raw/**"
   - "confidential/**"
@@ -25,15 +26,6 @@ researcher_id:
   type: str
   help: Local researcher ID used for human-reviewed trust stamps
   default: "researcher"
-
-hardware_profile:
-  type: str
-  help: Local inference hardware profile
-  choices:
-    - laptop-4gb
-    - workstation-16gb
-    - remote-chair-gpu
-  default: laptop-4gb
 
 default_venue:
   type: str

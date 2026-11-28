@@ -72,11 +72,10 @@ def test_copier_templates_vault_project_book_and_skip_if_exists(tmp_path: Path) 
     assert (proj_dir / "slides" / "deck.yml").exists()
 
     book_dir = tmp_path / "bishop-lab"
-    res_b = runner.invoke(
-        app, ["scaffold", "book-lab", str(book_dir), "-d", "book_slug=bishop-lab"]
-    )
+    res_b = runner.invoke(app, ["scaffold", "book-lab", str(book_dir), "-d", "book_id=bishop-lab"])
     assert res_b.exit_code == 0, res_b.stdout
-    assert (book_dir / "tests" / "test_invariants.py").exists()
+    assert (book_dir / "code" / "test_book.py").exists()
+    assert (book_dir / "book.yml").exists()
 
 
 def test_plane2_marimo_xref_typst_pdf_and_graduate(tmp_path: Path) -> None:

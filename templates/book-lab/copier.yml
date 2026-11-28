@@ -2,16 +2,28 @@ _min_copier_version: "9.3.0"
 _subdirectory: template
 
 _skip_if_exists:
-  - "notes/**"
-  - "computations/**"
-  - "tests/**"
+  - "source/**"
+  - "chapters/**"
+  - "code/**"
+  - "data/**"
+  - "companion-repo/**"
 
-book_slug:
+book_id:
   type: str
-  help: Book lab slug (e.g. bishop2006pattern-code)
-  default: "textbook-lab"
+  help: Book capsule folder slug (e.g. bishop2006pattern)
+  default: "textbook-capsule"
+
+book_title:
+  type: str
+  help: Full title of the textbook or monograph
+  default: "Technical Monograph"
 
 book_citekey:
   type: str
   help: Zotero citekey for the monograph
   default: "bishop2006pattern"
+
+github_url:
+  type: str
+  help: Optional companion GitHub repository URL
+  default: ""

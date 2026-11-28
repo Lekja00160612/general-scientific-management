@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -13,6 +14,12 @@ from rich.table import Table
 from research_kit.config import ResearchOSConfig
 from research_kit.design_tokens.compile_tokens import compile_tokens
 from research_kit.models import Diagnostic
+from research_kit.pipelines.backup_and_doctor import run_backup, run_doctor, run_maintain
+from research_kit.pipelines.book_capsule import (
+    init_book_capsule,
+    split_book_source,
+    sync_book_companion_repo,
+)
 from research_kit.pipelines.deck_builder import build_deck_pptx
 from research_kit.pipelines.feynman_probe import run_feynman_probe
 from research_kit.pipelines.figure_catalog import FigureOrigin, register_figure
@@ -38,12 +45,13 @@ from research_kit.validators.lint_slop import lint_vault_slop
 from research_kit.validators.validate_okf import (
     downgrade_if_hash_stale,
     promote_to_human_reviewed,
+    validate_book_capsule,
     validate_vault_okf,
 )
 
 app = typer.Typer(
     name="research-kit",
-    help="Deterministic guardrails, Zotero->OKF pipelines, and Lifelong Figure Vault CLI.",
+    help="Deterministic guardrails, Zotero->OKF pipelines, Book Capsules, and Figure Vault CLI.",
     no_args_is_help=True,
 )
 console = Console()
@@ -80,12 +88,16 @@ def cmd_validate_vault(
         typer.Option("--downgrade-stale", help="Auto-downgrade modified human-reviewed pages."),
     ] = False,
 ) -> None:
-    """Run OKF v0.3 + No-AI-Slop validation across a vault."""
+    """Run OKF v0.3 + No-AI-Slop validation across a vault and its Book Capsules."""
     _cfg = ResearchOSConfig.load_for_vault(vault)
-    if downgrade_stale and (vault / "wiki").exists():
-        for md in (vault / "wiki").rglob("*.md"):
-            if downgrade_if_hash_stale(md):
-                console.print(f"[yellow]Downgraded stale trust_tier:[/yellow] {md.as_posix()}")
+    if downgrade_stale:
+        for scan_root in (vault / "wiki", vault / "books"):
+            if scan_root.exists():
+                for md in scan_root.rglob("*.md"):
+                    if downgrade_if_hash_stale(md):
+                        console.print(
+                            f"[yellow]Downgraded stale trust_tier:[/yellow] {md.as_posix()}"
+                        )
 
     okf_report = validate_vault_okf(vault, write_review_queue=write_queue)
     slop_report = lint_vault_slop(vault)
@@ -161,7 +173,7 @@ def cmd_check_boundaries(
         Path | None, typer.Option("--vault", help="Optional vault root for raw/ checks.")
     ] = None,
 ) -> None:
-    """Enforce read-only raw/ and human-notes/ zones plus confidential/ air-gap."""
+    """Enforce read-only raw/, books/*/source/, human-notes/ zones, and confidential/ air-gap."""
     target_paths = list(paths or [])
     if staged:
         target_paths.extend(get_staged_paths(Path.cwd()))
@@ -268,6 +280,147 @@ def cmd_register_figure(
         if diag.severity != "error":
             console.print(f"[yellow]{diag.format_line()}[/yellow]")
     console.print(f"[green]Registered figure card:[/green] {card.as_posix()}")
+
+
+@app.command("init-book")
+def cmd_init_book(
+    book_id: Annotated[str, typer.Option("--book-id")],
+    title: Annotated[str, typer.Option("--title")],
+    vault: Annotated[Path, typer.Argument(help="Path to OKF vault.")] = Path("vault-starter"),
+    citekey: Annotated[str, typer.Option("--citekey")] = "",
+    source: Annotated[Path | None, typer.Option("--source")] = None,
+    github: Annotated[str, typer.Option("--github")] = "",
+    clone: Annotated[bool, typer.Option("--clone")] = False,
+    with_sqlite: Annotated[bool, typer.Option("--with-sqlite")] = False,
+) -> None:
+    """Initialize a self-contained, extensible Book Capsule under `<vault>/books/<book-id>/`."""
+    cfg = ResearchOSConfig.load_for_vault(vault)
+    try:
+        book_dir = init_book_capsule(
+            vault,
+            book_id=book_id,
+            title=title,
+            citekey=citekey,
+            source_file=source,
+            github_url=github,
+            clone_repo=clone,
+            with_sqlite=with_sqlite,
+            ocr_backend=cfg.ocr_backend,
+            books_subdir=cfg.books_dir,
+        )
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(f"[green]Initialized Book Capsule:[/green] {book_dir.as_posix()}")
+
+
+@app.command("split-book")
+def cmd_split_book(
+    book_dir: Annotated[Path, typer.Argument(help="Path to `books/<book-id>/` directory.")],
+    ocr_backend: Annotated[str, typer.Option("--ocr-backend")] = "pymupdf4llm",
+) -> None:
+    """Split `source/book.pdf` or `.epub` inside a Book Capsule into chapter markdown files."""
+    try:
+        res = split_book_source(book_dir, ocr_backend=ocr_backend)
+    except FileNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(
+        f"[green]Split {res['chapters']} chapter(s)[/green] -> {res['book_map'].as_posix()}"
+    )
+
+
+@app.command("sync-book-repo")
+def cmd_sync_book_repo(
+    book_dir: Annotated[Path, typer.Argument(help="Path to `books/<book-id>/` directory.")],
+    github: Annotated[str, typer.Option("--github")] = "",
+) -> None:
+    """Clone or update the book's companion GitHub repo and pin its commit SHA in `book.yml`."""
+    try:
+        sha = sync_book_companion_repo(book_dir, github_url=github)
+    except (ValueError, RuntimeError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(f"[green]Synced companion repo[/green] -> pinned commit `{sha}`")
+
+
+@app.command("validate-book")
+def cmd_validate_book(
+    book_dir: Annotated[Path, typer.Argument(help="Path to `books/<book-id>/` directory.")],
+    vault: Annotated[Path | None, typer.Option("--vault")] = None,
+) -> None:
+    """Validate a Book Capsule (`book.yml` and `chapters/*.md` OKF frontmatter/links)."""
+    rep = validate_book_capsule(book_dir, vault_root=vault)
+    for diag in rep.diagnostics:
+        color = "red" if diag.severity == "error" else "yellow"
+        console.print(f"[{color}]{diag.format_line()}[/{color}]")
+    console.print(
+        f"Book Capsule summary: {rep.error_count} error(s), {rep.warning_count} warning(s)."
+    )
+    if not rep.passed:
+        raise typer.Exit(code=1)
+
+
+@app.command("doctor")
+def cmd_doctor(
+    vault: Annotated[Path, typer.Argument(help="Path to OKF vault.")] = Path("vault-starter"),
+) -> None:
+    """Run zero-daemon environment, Zotero API, gitignore, and tool preflight checks."""
+    checks, report = run_doctor(vault)
+    table = Table(title=f"Research OS Doctor ({vault.as_posix()})")
+    table.add_column("Check")
+    table.add_column("Status")
+    table.add_column("Detail")
+    for c in checks:
+        table.add_row(c["check"], c["status"], c["detail"])
+    console.print(table)
+    for diag in report.diagnostics:
+        color = "red" if diag.severity == "error" else "yellow"
+        console.print(f"[{color}]{diag.format_line()}[/{color}]")
+    if not report.passed:
+        raise typer.Exit(code=1)
+
+
+@app.command("maintain")
+def cmd_maintain(
+    vault: Annotated[Path, typer.Argument(help="Path to OKF vault.")] = Path("vault-starter"),
+) -> None:
+    """Run deterministic zero-LLM maintenance (trust downgrade, indexes, FTS5, xref, validate)."""
+    summary = run_maintain(vault)
+    console.print(
+        f"[green]Maintenance complete:[/green] {summary['downgraded']} downgraded, "
+        f"{summary['indexed']} indexed, {summary['errors']} error(s), "
+        f"{summary['warnings']} warning(s)."
+    )
+    if int(summary["errors"]) > 0:
+        raise typer.Exit(code=1)
+
+
+@app.command("backup")
+def cmd_backup(
+    vault: Annotated[Path, typer.Argument(help="Path to OKF vault.")] = Path("vault-starter"),
+    remote: Annotated[str, typer.Option("--remote")] = "",
+    zotero_sqlite: Annotated[Path | None, typer.Option("--zotero-sqlite")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run/--execute")] = False,
+) -> None:
+    """Snapshot `zotero.sqlite` safely and archive binary/air-gap folders via restic or rclone."""
+    cfg = ResearchOSConfig.load_for_vault(vault)
+    chosen_remote = remote or cfg.backup_remote
+    try:
+        res = run_backup(
+            vault,
+            remote=chosen_remote,
+            zotero_sqlite=zotero_sqlite,
+            dry_run=dry_run,
+        )
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    mode_lbl = "DRY-RUN" if res["dry_run"] else "EXECUTED"
+    console.print(
+        f"[green]Backup ({mode_lbl}):[/green] {res['file_count']} file(s), "
+        f"{res['total_bytes']} byte(s), snapshot={res['snapshot'] or 'none'}"
+    )
 
 
 @app.command("index-vault")
@@ -435,7 +588,7 @@ def cmd_scaffold(
     defaults: Annotated[bool, typer.Option("--defaults/--prompt")] = True,
     overwrite: Annotated[bool, typer.Option("--overwrite")] = False,
 ) -> None:
-    """Scaffold a Plane 1 vault, Plane 2 project, or Book Lab via Copier."""
+    """Scaffold a Plane 1 vault, Plane 2 project, or Book Capsule via Copier."""
     tpl_map = {
         "vault": _TEMPLATES_ROOT / "plane1-vault",
         "project": _TEMPLATES_ROOT / "plane2-project",
@@ -467,13 +620,17 @@ def cmd_search(
     query: Annotated[str, typer.Argument(help="Search query, citekey, or page stem.")],
     mode: Annotated[Literal["bm25", "exact", "graph", "hybrid"], typer.Option("--mode")] = "bm25",
     limit: Annotated[int, typer.Option("--limit")] = 10,
+    as_json: Annotated[bool, typer.Option("--json", help="Emit raw JSON results.")] = False,
 ) -> None:
     """Execute Four-Route local retrieval (exact, graph, bm25, or hybrid)."""
     _cfg = ResearchOSConfig.load_for_vault(vault)
     if mode == "graph":
         neighbors = graph_neighbors(vault, query)
-        console.print(f"Outbound links: {neighbors['outbound']}")
-        console.print(f"Inbound backlinks: {neighbors['inbound']}")
+        if as_json:
+            typer.echo(json.dumps(neighbors, indent=2))
+        else:
+            console.print(f"Outbound links: {neighbors['outbound']}")
+            console.print(f"Inbound backlinks: {neighbors['inbound']}")
         return
 
     if mode == "exact":
@@ -482,6 +639,23 @@ def cmd_search(
         hits = qmd_search_or_fallback(vault, query, mode="hybrid", limit=limit)
     else:
         hits = fts_search(vault, query, limit=limit)
+
+    if as_json:
+        typer.echo(
+            json.dumps(
+                [
+                    {
+                        "path": h.path,
+                        "type": h.doc_type,
+                        "trust": h.trust_tier,
+                        "snippet": h.snippet,
+                    }
+                    for h in hits
+                ],
+                indent=2,
+            )
+        )
+        return
 
     table = Table(title=f"Search ({mode}): {query}")
     table.add_column("Path")

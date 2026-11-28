@@ -68,7 +68,14 @@ def build_fts_index(vault_root: Path) -> int:
         seen: set[str] = set()
         indexed_count = 0
 
-        for md_path in sorted(wiki_dir.rglob("*.md")):
+        candidate_files: list[Path] = []
+        if wiki_dir.exists():
+            candidate_files.extend(sorted(wiki_dir.rglob("*.md")))
+        books_dir = vault_root / "books"
+        if books_dir.exists():
+            candidate_files.extend(sorted(books_dir.glob("*/chapters/*.md")))
+
+        for md_path in candidate_files:
             if (
                 not md_path.is_file()
                 or md_path.name in EXEMPT_FILENAMES
@@ -173,11 +180,17 @@ def fts_search(vault_root: Path, query: str, *, limit: int = 10) -> list[SearchH
 
 
 def exact_lookup(vault_root: Path, token: str) -> list[SearchHit]:
-    """Route 1: Exact filename, citekey, or symbol substring lookup across wiki/."""
+    """Route 1: Exact filename, citekey, or symbol substring lookup across wiki/ and books/."""
     wiki_dir = vault_root / "wiki"
+    books_dir = vault_root / "books"
     hits: list[SearchHit] = []
     needle = token.lower()
-    for md_path in sorted(wiki_dir.rglob("*.md")):
+    candidates: list[Path] = []
+    if wiki_dir.exists():
+        candidates.extend(sorted(wiki_dir.rglob("*.md")))
+    if books_dir.exists():
+        candidates.extend(sorted(books_dir.glob("*/chapters/*.md")))
+    for md_path in candidates:
         if (
             not md_path.is_file()
             or md_path.name in EXEMPT_FILENAMES
@@ -271,4 +284,35 @@ def qmd_search_or_fallback(
                         return parsed
             except (json.JSONDecodeError, TypeError, ValueError):
                 pass
+
+    if mode == "hybrid":
+        try:
+            from fastembed import TextEmbedding
+
+            candidates = fts_search(vault_root, query, limit=max(limit * 3, 15))
+            if not candidates:
+                return []
+            embedder = TextEmbedding(providers=["CPUExecutionProvider"])
+            texts = [query] + [f"{c.title}\n{c.snippet}" for c in candidates]
+            vecs = list(embedder.embed(texts))
+            q_vec = vecs[0]
+            scored: list[tuple[float, SearchHit]] = []
+            for hit, d_vec in zip(candidates, vecs[1:], strict=True):
+                dot = float(sum(float(a) * float(b) for a, b in zip(q_vec, d_vec, strict=True)))
+                scored.append((dot, hit))
+            scored.sort(key=lambda pair: pair[0], reverse=True)
+            return [
+                SearchHit(
+                    path=h.path,
+                    title=h.title,
+                    doc_type=h.doc_type,
+                    trust_tier=h.trust_tier,
+                    score=s,
+                    snippet=h.snippet,
+                )
+                for s, h in scored[:limit]
+            ]
+        except Exception:
+            pass
+
     return fts_search(vault_root, query, limit=limit)

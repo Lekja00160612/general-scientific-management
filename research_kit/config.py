@@ -1,4 +1,4 @@
-"""Configuration schema and loader for the Scientific Research OS."""
+"""Configuration schema and loader for the Scientific Research OS (daemon-free)."""
 
 from __future__ import annotations
 
@@ -10,13 +10,7 @@ import yaml
 
 from research_kit.frontmatter import write_utf8_lf
 
-HardwareProfile = Literal["laptop-4gb", "workstation-16gb", "remote-chair-gpu"]
-
-DEFAULT_LOCAL_MODELS: dict[HardwareProfile, str] = {
-    "laptop-4gb": "qwen3:4b",
-    "workstation-16gb": "gemma4:12b",
-    "remote-chair-gpu": "qwen3.6-35b-a3b",
-}
+OcrBackend = Literal["pymupdf4llm", "native-vlm"]
 
 
 @dataclass(slots=True)
@@ -24,9 +18,9 @@ class ResearchOSConfig:
     """Cross-platform configuration for a researcher's Plane 1 & Plane 2 setup."""
 
     researcher_id: str = "researcher"
-    hardware_profile: HardwareProfile = "laptop-4gb"
-    local_llm_endpoint: str = "http://127.0.0.1:11434/v1"
-    local_llm_model: str = "qwen3:4b"
+    ocr_backend: OcrBackend = "pymupdf4llm"
+    books_dir: str = "books"
+    backup_remote: str = ""
     zotero_api_url: str = "http://127.0.0.1:23119"
     zotero_storage_dir: Path | None = None
     zotero_watch_collections: list[str] = field(
@@ -40,17 +34,15 @@ class ResearchOSConfig:
 
     @classmethod
     def _from_mapping(cls, raw: dict[str, Any]) -> ResearchOSConfig:
-        profile_val = str(raw.get("hardware_profile", "laptop-4gb"))
-        if profile_val not in DEFAULT_LOCAL_MODELS:
-            profile_val = "laptop-4gb"
-        profile: HardwareProfile = profile_val  # type: ignore[assignment]
-        default_model = DEFAULT_LOCAL_MODELS[profile]
+        # Silently ignore legacy local_llm_* / hardware_profile keys from older configs
+        ocr_raw = str(raw.get("ocr_backend", "pymupdf4llm"))
+        ocr_backend: OcrBackend = "native-vlm" if ocr_raw == "native-vlm" else "pymupdf4llm"
         storage_raw = raw.get("zotero_storage_dir")
         return cls(
             researcher_id=str(raw.get("researcher_id", "researcher")),
-            hardware_profile=profile,
-            local_llm_endpoint=str(raw.get("local_llm_endpoint", "http://127.0.0.1:11434/v1")),
-            local_llm_model=str(raw.get("local_llm_model", default_model)),
+            ocr_backend=ocr_backend,
+            books_dir=str(raw.get("books_dir", "books")),
+            backup_remote=str(raw.get("backup_remote", "")),
             zotero_api_url=str(raw.get("zotero_api_url", "http://127.0.0.1:23119")),
             zotero_storage_dir=Path(str(storage_raw)) if storage_raw else None,
             zotero_watch_collections=[
@@ -102,9 +94,9 @@ class ResearchOSConfig:
         """Persist configuration to UTF-8 LF YAML with portable forward-slash paths."""
         payload: dict[str, Any] = {
             "researcher_id": self.researcher_id,
-            "hardware_profile": self.hardware_profile,
-            "local_llm_endpoint": self.local_llm_endpoint,
-            "local_llm_model": self.local_llm_model,
+            "ocr_backend": self.ocr_backend,
+            "books_dir": self.books_dir,
+            "backup_remote": self.backup_remote,
             "zotero_api_url": self.zotero_api_url,
             "zotero_watch_collections": self.zotero_watch_collections,
             "zotero_watch_tags": self.zotero_watch_tags,

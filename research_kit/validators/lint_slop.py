@@ -65,15 +65,21 @@ def _jaccard(a: set[str], b: set[str]) -> float:
 
 
 def lint_vault_slop(vault_root: Path) -> ValidationReport:
-    """Run No-AI-Slop checks across `vault_root/wiki`."""
+    """Run No-AI-Slop checks across `vault_root/wiki` and `books/*/chapters`."""
     report = ValidationReport()
     wiki_dir = vault_root / "wiki"
-    if not wiki_dir.exists():
+    books_dir = vault_root / "books"
+    if not wiki_dir.exists() and not books_dir.exists():
         return report
 
     concept_entries: list[tuple[str, str, set[str]]] = []
+    candidate_paths: list[Path] = []
+    if wiki_dir.exists():
+        candidate_paths.extend(sorted(wiki_dir.rglob("*.md")))
+    if books_dir.exists():
+        candidate_paths.extend(sorted(books_dir.glob("*/chapters/*.md")))
 
-    for path in sorted(wiki_dir.rglob("*.md")):
+    for path in candidate_paths:
         if not path.is_file() or path.name in EXEMPT_FILENAMES or path.parent.name == "logs":
             continue
         rel = path.relative_to(vault_root).as_posix()

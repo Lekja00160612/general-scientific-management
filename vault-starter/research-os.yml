@@ -1,7 +1,7 @@
 researcher_id: "chair-member"
-hardware_profile: "laptop-4gb"
-local_llm_endpoint: "http://127.0.0.1:11434/v1"
-local_llm_model: "qwen3:4b"
+ocr_backend: "pymupdf4llm"
+books_dir: "books"
+backup_remote: ""
 zotero_api_url: "http://127.0.0.1:23119"
 zotero_watch_collections:
   - "99_Test-Sandbox"

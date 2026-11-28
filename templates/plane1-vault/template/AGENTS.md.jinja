@@ -2,12 +2,12 @@
 
 This vault follows the **No AI Slop Manifesto**, **OKF v0.3**, and a strict **Two-Plane Architecture**.
 
-## 1. Three-Zone Ownership Boundary (Hard Enforced)
+## 1. Three-Zone & Book Capsule Ownership Boundaries (Hard Enforced)
 
-1. **`raw/` (Immutable Source Captures)**: Read-only to LLM agents. Deterministic pipelines (`research-kit sync-zotero`) write here and manage `wiki/inbox-queue.md`, `wiki/review-queue.md`, and `wiki/figures/{index.md,<fig-id>.md}`.
+1. **`raw/` & `books/*/source/` (Immutable Source Captures)**: Read-only to LLM agents. Deterministic pipelines (`sync-zotero`, `init-book`) write here and manage `wiki/inbox-queue.md`, `wiki/review-queue.md`, and `wiki/figures/`.
 2. **`human-notes/` (Sovereign Human Thinking)**: Strictly read-only to LLM agents. Never modify, overwrite, or auto-merge human notes.
-3. **`wiki/` (Agent-Compiled OKF v0.3)**: Agents author/update OKF v0.3 cards (`literature/`, `concepts/`, `methods/`, `syntheses/`, `computations/`, `goals/`, `books/`), `index.md`, and sharded `logs/`. See `.agents/skills/ingest-zotero/references/okf-schemas.md`.
-4. **`confidential/` (Air-Gapped Folder)**: Never pass contents or paths to cloud LLM APIs. Route strictly to local inference (`laptop-4gb` / `workstation-16gb` / `remote-chair-gpu`).
+3. **`wiki/` & `books/*/chapters/` (Agent-Compiled OKF v0.3)**: Agents author OKF v0.3 cards (`literature/`, `concepts/`, `methods/`, `syntheses/`, `computations/`, `goals/`) and extensible book capsules (`books/<id>/{chapters,code,data}`). See `.agents/skills/ingest-zotero/references/okf-schemas.md`.
+4. **`confidential/` (Air-Gapped Human-Only Folder)**: Never pass contents or paths to cloud LLM APIs or commit to Git (no local LLM server required).
 
 ## 2. OKF v0.3 Trust Tiers
 
@@ -17,8 +17,8 @@ This vault follows the **No AI Slop Manifesto**, **OKF v0.3**, and a strict **Tw
 
 ## 3. No AI Slop Rules
 
-- **Edit-Over-Add**: Search `wiki/` first (`research-kit search . "<query>"`). Update existing pages instead of spawning duplicates; use `superseded_by:` when merging.
-- **Effort Symmetry**: Respect conciseness budgets (`LiteratureNote <= 900`, `Concept/Method <= 1200`, `ProjectGoal <= 1000`, `FigureResource <= 400` prose words).
+- **Edit-Over-Add**: Search `wiki/` and `books/*/chapters/` first (`research-kit search . "<query>"`). Update existing pages instead of spawning duplicates; use `superseded_by:` when merging.
+- **Effort Symmetry**: Respect conciseness budgets (`LiteratureNote <= 900`, `Concept/Method <= 1200`, `BookChapter <= 1200`, `ProjectGoal <= 1000`, `FigureResource <= 400` prose words).
 - **Citation Grounding**: Every `LiteratureNote` and `Synthesis` must declare `sources: [...]` and cite Zotero keys inline (`[@citekey]`).
 
 ## 4. Verification Commands

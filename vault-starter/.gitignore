@@ -1,6 +1,10 @@
 raw/**/*.pdf
 raw/books/**/*.epub
 raw/papers/**/extracted_figures/
+books/*/source/*.pdf
+books/*/source/*.epub
+books/*/companion-repo/
+books/*/data/*.duckdb*
 confidential/
 .cache/
 *.sqlite

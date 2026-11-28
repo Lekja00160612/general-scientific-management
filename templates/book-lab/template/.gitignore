@@ -1,5 +1,7 @@
-__pycache__/
-*.py[cod]
+source/*.pdf
+source/*.epub
+companion-repo/
+data/*.sqlite*
+data/*.duckdb*
 .pixi/
-.venv/
-.pytest_cache/
+__pycache__/

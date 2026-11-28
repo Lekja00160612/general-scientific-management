@@ -25,10 +25,14 @@ build/
 **/confidential/
 **/research-os.local.yml
 
-# Copyrighted binary captures (backed up via restic + rclone, never Git)
+# Copyrighted binary captures & cloned book repos (backed up via restic + rclone, never Git)
 **/raw/**/*.pdf
 **/raw/books/**/*.epub
 **/raw/papers/**/extracted_figures/
+**/books/*/source/*.pdf
+**/books/*/source/*.epub
+**/books/*/companion-repo/
+**/books/*/data/*.duckdb*
 
 # OS & editor files
 .DS_Store

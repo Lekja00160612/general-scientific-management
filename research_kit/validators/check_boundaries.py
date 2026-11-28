@@ -1,4 +1,4 @@
-"""Three-Zone ownership boundary and confidential air-gap enforcement."""
+"""Three-Zone and Book Capsule ownership boundary and confidential air-gap enforcement."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from research_kit.models import Diagnostic, ValidationReport
 
 Actor = Literal["agent", "pipeline", "human"]
 
-_OKF_RAW_SUBDIRS = {"papers", "books", "readme.md", "_playbooks_inbox", "playbooks"}
+_OKF_RAW_SUBDIRS = {"papers", "books", "readme.md", "playbooks"}
 _NON_VAULT_DATA_PARENTS = {"data", "src", "fixtures", "experiments"}
 
 
@@ -62,6 +62,14 @@ def _is_protected_raw_path(
     return False
 
 
+def _is_protected_book_source_path(lowered: list[str]) -> bool:
+    """Return True if path targets immutable `books/<book-id>/source/...`."""
+    for idx, seg in enumerate(lowered):
+        if seg == "books" and idx + 2 < len(lowered) and lowered[idx + 2] == "source":
+            return True
+    return False
+
+
 def check_paths_for_actor(
     paths: list[str],
     *,
@@ -69,7 +77,7 @@ def check_paths_for_actor(
     cloud_context: bool = True,
     vault_root: Path | None = None,
 ) -> ValidationReport:
-    """Enforce read-only raw/ and human-notes/ zones plus confidential/ air-gap."""
+    """Enforce read-only raw/, books/*/source/, human-notes/ zones, and confidential/ air-gap."""
     report = ValidationReport()
     for raw_path in paths:
         parts = _normalize_parts(raw_path)
@@ -83,8 +91,8 @@ def check_paths_for_actor(
                     severity="error",
                     message="Cloud-context access/modification inside confidential/ is forbidden.",
                     hint=(
-                        "Route confidential peer-review or embargoed files exclusively to local "
-                        "inference and keep confidential/ out of Git & cloud prompts."
+                        "Keep confidential peer-review or embargoed files human-only and "
+                        "excluded from Git and cloud prompts."
                     ),
                 )
             )
@@ -108,6 +116,20 @@ def check_paths_for_actor(
                     severity="error",
                     message="LLM agents cannot modify immutable raw/ captures.",
                     hint="Use deterministic 'research-kit sync-zotero' (--actor pipeline).",
+                )
+            )
+
+        if actor == "agent" and _is_protected_book_source_path(lowered):
+            report.diagnostics.append(
+                Diagnostic(
+                    file=raw_path,
+                    code="BOUNDARY-BOOK-SOURCE-IMMUTABLE",
+                    severity="error",
+                    message="LLM agents cannot modify immutable books/<id>/source/ files.",
+                    hint=(
+                        "Use 'research-kit init-book' or 'split-book'; write explanations "
+                        "in chapters/ and extensions in code/ or data/."
+                    ),
                 )
             )
 
