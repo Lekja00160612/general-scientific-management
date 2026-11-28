@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
+from research_kit.config import ResearchOSConfig
 from research_kit.models import Diagnostic, ValidationReport
 
 Actor = Literal["agent", "pipeline", "human"]
@@ -62,11 +63,22 @@ def _is_protected_raw_path(
     return False
 
 
-def _is_protected_book_source_path(lowered: list[str]) -> bool:
-    """Return True if path targets immutable `books/<book-id>/source/...`."""
+def _is_protected_book_source_path(
+    lowered: list[str],
+    books_parts: list[str] | None = None,
+) -> bool:
+    """Return True if path targets immutable `<books_dir>/<book-id>/source/...`."""
     for idx, seg in enumerate(lowered):
         if seg == "books" and idx + 2 < len(lowered) and lowered[idx + 2] == "source":
             return True
+        if books_parts:
+            n = len(books_parts)
+            if (
+                lowered[idx : idx + n] == books_parts
+                and idx + n + 1 < len(lowered)
+                and lowered[idx + n + 1] == "source"
+            ):
+                return True
     return False
 
 
@@ -79,6 +91,16 @@ def check_paths_for_actor(
 ) -> ValidationReport:
     """Enforce read-only raw/, books/*/source/, human-notes/ zones, and confidential/ air-gap."""
     report = ValidationReport()
+    books_parts: list[str] | None = None
+    if vault_root is not None:
+        books_sub = (
+            ResearchOSConfig.load_for_vault(vault_root)
+            .books_dir.replace("\\", "/")
+            .strip()
+            .strip("/")
+            or "books"
+        )
+        books_parts = [p.lower() for p in books_sub.split("/") if p]
     for raw_path in paths:
         parts = _normalize_parts(raw_path)
         lowered = [p.lower() for p in parts]
@@ -119,7 +141,7 @@ def check_paths_for_actor(
                 )
             )
 
-        if actor == "agent" and _is_protected_book_source_path(lowered):
+        if actor == "agent" and _is_protected_book_source_path(lowered, books_parts=books_parts):
             report.diagnostics.append(
                 Diagnostic(
                     file=raw_path,

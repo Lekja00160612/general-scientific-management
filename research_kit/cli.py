@@ -89,9 +89,10 @@ def cmd_validate_vault(
     ] = False,
 ) -> None:
     """Run OKF v0.3 + No-AI-Slop validation across a vault and its Book Capsules."""
-    _cfg = ResearchOSConfig.load_for_vault(vault)
+    cfg = ResearchOSConfig.load_for_vault(vault)
+    books_sub = cfg.books_dir.replace("\\", "/").strip().strip("/") or "books"
     if downgrade_stale:
-        for scan_root in (vault / "wiki", vault / "books"):
+        for scan_root in (vault / "wiki", vault / books_sub):
             if scan_root.exists():
                 for md in scan_root.rglob("*.md"):
                     if downgrade_if_hash_stale(md):
@@ -461,7 +462,11 @@ def cmd_compile_paper(
     template: Annotated[Path | None, typer.Option("--template")] = None,
 ) -> None:
     """Compile Plane 2 `main.md` into `build/paper.pdf` via the `dfg-a4` Typst template."""
-    pdf_path = compile_paper_typst_pdf(paper_dir, output_pdf=output, template_typ=template)
+    try:
+        pdf_path = compile_paper_typst_pdf(paper_dir, output_pdf=output, template_typ=template)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
     console.print(f"[green]Compiled PDF:[/green] {pdf_path.as_posix()}")
 
 

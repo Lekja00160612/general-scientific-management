@@ -224,6 +224,18 @@ def sync_book_companion_repo(book_dir: Path, *, github_url: str = "") -> str:
         if proc.returncode != 0:
             raise RuntimeError(f"git clone failed: {proc.stderr or proc.stdout}")
     else:
+        if github_url.strip():
+            remote_proc = subprocess.run(
+                ["git", "-C", str(repo_dir), "remote", "set-url", "origin", url],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            if remote_proc.returncode != 0:
+                raise RuntimeError(
+                    f"git remote set-url failed: {remote_proc.stderr or remote_proc.stdout}"
+                )
         proc = subprocess.run(
             ["git", "-C", str(repo_dir), "fetch", "--depth", "1", "origin"],
             capture_output=True,
@@ -233,6 +245,15 @@ def sync_book_companion_repo(book_dir: Path, *, github_url: str = "") -> str:
         )
         if proc.returncode != 0:
             raise RuntimeError(f"git fetch failed: {proc.stderr or proc.stdout}")
+        reset_proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "reset", "--hard", "FETCH_HEAD"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        if reset_proc.returncode != 0:
+            raise RuntimeError(f"git reset failed: {reset_proc.stderr or reset_proc.stdout}")
 
     sha_proc = subprocess.run(
         ["git", "-C", str(repo_dir), "rev-parse", "HEAD"],

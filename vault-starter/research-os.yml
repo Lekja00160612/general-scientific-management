@@ -1,8 +1,10 @@
-researcher_id: "chair-member"
-ocr_backend: "pymupdf4llm"
+# Shared Plane 1 vault configuration (committed).
+# Override machine-local keys (`researcher_id`, `zotero_api_url`, `zotero_storage_dir`,
+# `backup_remote`) in gitignored `research-os.local.yml`.
+chair_name: "chair-starter"
+okf_version: "0.3"
 books_dir: "books"
-backup_remote: ""
-zotero_api_url: "http://127.0.0.1:23119"
+ocr_backend: "pymupdf4llm"
 zotero_watch_collections:
   - "99_Test-Sandbox"
   - "10_Active-Projects"
@@ -11,4 +13,4 @@ zotero_watch_tags:
   - "status/to-digest"
   - "status/reading"
 default_venue: "dfg-a4"
-vault_path: "vault-starter"
+vault_path: "."

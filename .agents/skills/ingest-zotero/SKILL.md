@@ -16,7 +16,7 @@ Autonomously ingest human-curated Zotero papers into the OKF v0.3 knowledge wiki
 
 ## Procedure
 1. **Deterministic Staging (Zero LLM Tokens):**
-   Run `pixi run research-kit sync-zotero --vault <vault>`. Inspect `<vault>/wiki/inbox-queue.md` for newly staged `raw/papers/<citekey>/` folders.
+   Run `pixi run research-kit sync-zotero --vault <vault>` (or `--from-json <bundle.json>` for offline Zotero/BBT JSON bundles; supports `--config <research-os.yml>` and `--no-extract-figures`; in standalone vaults invoke `research-kit` directly or pass `--manifest-path <repo>/pixi.toml`). Inspect `<vault>/wiki/inbox-queue.md` for newly staged `raw/papers/<citekey>/` folders.
 2. **Search Existing Wiki & Active Goals First (Edit-Over-Add):**
    For each staged `<citekey>`, read `metadata.json`, `annotations.md`, and relevant excerpts of `fulltext.md`. Run `pixi run research-kit list-goals <vault>` and `pixi run research-kit search <vault> "<topic>" --mode bm25` to map the paper to active research questions and locate existing `wiki/concepts/` and `wiki/methods/` pages.
 3. **Compile Budgeted Literature Card:**
@@ -25,9 +25,10 @@ Autonomously ingest human-curated Zotero papers into the OKF v0.3 knowledge wiki
    - Cite every claim inline with `[@<citekey>, p. X]`.
    - Surface **Red** contradictions under literal `## Red Contradictions` (or add tag `contradiction`) and **Orange** open questions explicitly.
 4. **Update Existing Concepts / Figure Vault:**
-   Update existing `wiki/concepts/` or `wiki/methods/` cards rather than adding duplicate pages. If editing a `human-reviewed` page, downgrade `trust_tier: unverified` and explain the delta. Register high-value extracted figures via `research-kit register-figure --origin extracted`.
+   Update existing `wiki/concepts/` or `wiki/methods/` cards rather than adding duplicate pages. If editing a `human-reviewed` page, downgrade `trust_tier: unverified` and explain the delta. Register high-value extracted figures via `research-kit register-figure --vault <vault> --fig-id <id> --title "<title>" --claim "<claim>" --origin extracted [--citekey <ck>] [--png <preview.png>]`.
 5. **Log, Validate, Disclose:**
-   Append a concise entry to `wiki/log.md`, then run:
+   Append a concise entry to the sharded log `<vault>/wiki/logs/YYYY-MM-<researcher_id>.md`, then run:
+   - `pixi run research-kit rebuild-indexes <vault>`
    - `pixi run research-kit validate-vault <vault> --write-queue`
    - `pixi run research-kit index-vault <vault>`
    - `pixi run research-kit log-disclosure --vault <vault> --model <model> --task ingest-zotero --scope wiki/literature/<citekey>.md`

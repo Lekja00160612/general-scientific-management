@@ -1,3 +1,14 @@
+> **HISTORICAL STATUS BANNER (`2026-11-27` Pre-Phase 3/4 Snapshot)**  
+> This document is an archived architectural baseline from `2026-11-27` (prior to Phase 3–4 remediation and Milestone M1 fixes) and is **superseded by `v0.3.0-phase4`**.  
+> Specifically, the repository intentionally pivoted to a **daemon-free architecture** (`research_kit/config.py`): there is **no** Ollama runtime, **no** `local_llm.py`, **no** `summarize-confidential` command, and **pre-commit** (`.pre-commit-config.yaml`) is used rather than `prek`.  
+> For current setup, workflows, and assessment status, see:
+> - [Repository Entry Hub (`README.md`)](../README.md)
+> - [Complete Initial Setup Guide (`docs/chair-onboarding.md`)](chair-onboarding.md)
+> - [Concrete Daily Usage Workflows (`docs/daily-workflows.md`)](daily-workflows.md)
+> - [Platform, Sync & Safe Backup Guide (`docs/platform-and-sync-guide.md`)](platform-and-sync-guide.md)
+> - [Unified Book Capsule Guide (`docs/book-capsule-guide.md`)](book-capsule-guide.md)
+> - [Critical Assessment `v0.3.0-phase4` (`docs/critical-assessment-v0.3.0-phase4.md`)](critical-assessment-v0.3.0-phase4.md)
+
 # Scientific Research OS (`scientific-research-life`): Evidence-Grounded Architecture Assessment & Comprehensive Master Plan
 
 **Document Scope:** Independent architectural evaluation and Phases 1–4 execution roadmap for `d:\scientific-research-life`, serving both a solo PhD research lifecycle and a cloneable chair-wide blueprint.  

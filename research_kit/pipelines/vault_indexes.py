@@ -6,6 +6,7 @@ import datetime as dt
 import re
 from pathlib import Path
 
+from research_kit.config import ResearchOSConfig
 from research_kit.frontmatter import dump_frontmatter, read_markdown_with_frontmatter, write_utf8_lf
 from research_kit.pipelines.figure_catalog import rebuild_figure_indexes
 from research_kit.validators.validate_okf import validate_vault_okf
@@ -59,6 +60,8 @@ def rebuild_vault_indexes(
     """Deterministically rebuild figure indexes, `wiki/index.md`, and `wiki/review-queue.md`."""
     wiki_dir = vault_root / "wiki"
     wiki_dir.mkdir(parents=True, exist_ok=True)
+    cfg = ResearchOSConfig.load_for_vault(vault_root)
+    books_sub = cfg.books_dir.replace("\\", "/").strip().strip("/") or "books"
 
     rebuild_figure_indexes(vault_root)
 
@@ -100,18 +103,46 @@ def rebuild_vault_indexes(
     ]
 
     for folder, heading in _CATEGORY_SPECS:
+        entries: list[tuple[str, str, str]] = []
         cat_dir = wiki_dir / folder
-        if not cat_dir.exists():
-            continue
-        cards = sorted(p for p in cat_dir.glob("*.md") if p.is_file() and p.name != "index.md")
-        if not cards:
+        if cat_dir.exists():
+            for card in sorted(
+                p for p in cat_dir.glob("*.md") if p.is_file() and p.name != "index.md"
+            ):
+                meta, _body, err = read_markdown_with_frontmatter(card)
+                card_title = str(meta.get("title") or card.stem) if not err and meta else card.stem
+                tier = (
+                    str(meta.get("trust_tier") or "unverified")
+                    if not err and meta
+                    else "unverified"
+                )
+                entries.append((f"{folder}/{card.stem}", card_title, tier))
+
+        if folder == "books":
+            books_root = vault_root / books_sub
+            if books_root.exists():
+                for card in sorted(
+                    p
+                    for p in books_root.glob("*/chapters/*.md")
+                    if p.is_file() and p.name != "index.md"
+                ):
+                    meta, _body, err = read_markdown_with_frontmatter(card)
+                    card_title = (
+                        str(meta.get("title") or card.stem) if not err and meta else card.stem
+                    )
+                    tier = (
+                        str(meta.get("trust_tier") or "unverified")
+                        if not err and meta
+                        else "unverified"
+                    )
+                    rel_no_ext = card.relative_to(vault_root).with_suffix("").as_posix()
+                    entries.append((rel_no_ext, card_title, tier))
+
+        if not entries:
             continue
         lines.extend(["", f"## {heading}", ""])
-        for card in cards:
-            meta, _body, err = read_markdown_with_frontmatter(card)
-            card_title = str(meta.get("title") or card.stem) if not err and meta else card.stem
-            tier = str(meta.get("trust_tier") or "unverified") if not err and meta else "unverified"
-            lines.append(f"- [[{folder}/{card.stem}|{card_title}]] (`{tier}`)")
+        for link_target, card_title, tier in entries:
+            lines.append(f"- [[{link_target}|{card_title}]] (`{tier}`)")
 
     lines.append("")
     write_utf8_lf(index_path, dump_frontmatter(index_meta, "\n".join(lines)))

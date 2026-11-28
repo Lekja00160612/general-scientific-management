@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from research_kit.config import ResearchOSConfig
 from research_kit.frontmatter import read_markdown_with_frontmatter
 from research_kit.models import Diagnostic, ValidationReport
 from research_kit.validators.validate_okf import EXEMPT_FILENAMES
@@ -65,10 +66,14 @@ def _jaccard(a: set[str], b: set[str]) -> float:
 
 
 def lint_vault_slop(vault_root: Path) -> ValidationReport:
-    """Run No-AI-Slop checks across `vault_root/wiki` and `books/*/chapters`."""
+    """Run No-AI-Slop checks across `vault_root/wiki` and `<books_dir>/*/chapters`."""
     report = ValidationReport()
     wiki_dir = vault_root / "wiki"
-    books_dir = vault_root / "books"
+    books_sub = (
+        ResearchOSConfig.load_for_vault(vault_root).books_dir.replace("\\", "/").strip().strip("/")
+        or "books"
+    )
+    books_dir = vault_root / books_sub
     if not wiki_dir.exists() and not books_dir.exists():
         return report
 

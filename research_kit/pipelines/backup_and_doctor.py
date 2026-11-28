@@ -142,6 +142,9 @@ def run_backup(
         if (remote_cand / ".git").exists() or ".git" in remote_cand.parts:
             raise ValueError("Never point backup directly into a live .git directory.")
 
+    cfg = ResearchOSConfig.load_for_vault(vault_root)
+    books_rel = cfg.books_dir.replace("\\", "/").strip().strip("/") or "books"
+
     targets: list[Path] = []
     for cand in (
         vault_root / "raw" / "papers",
@@ -150,7 +153,7 @@ def run_backup(
         if cand.exists():
             targets.append(cand)
 
-    books_dir = vault_root / "books"
+    books_dir = vault_root / books_rel
     if books_dir.exists():
         for src_dir in sorted(books_dir.glob("*/source")):
             if src_dir.is_dir():
@@ -193,8 +196,15 @@ def run_backup(
             rclone_bin = shutil.which("rclone")
             if not rclone_bin:
                 raise FileNotFoundError("rclone CLI not found on PATH.")
+            base_remote = target_remote.rstrip("/\\")
+            sep = "" if base_remote.endswith(":") else "/"
             for t in targets:
-                dest = f"{target_remote.rstrip('/')}/{t.name}"
+                rel = (
+                    t.parent.relative_to(vault_root).as_posix()
+                    if t.is_file()
+                    else t.relative_to(vault_root).as_posix()
+                )
+                dest = f"{base_remote}{sep}{rel}" if rel and rel != "." else base_remote
                 proc = subprocess.run(
                     [rclone_bin, "copy", str(t), dest],
                     capture_output=True,
@@ -219,8 +229,10 @@ def run_backup(
 
 def run_maintain(vault_root: Path) -> dict[str, Any]:
     """Zero-LLM deterministic maintenance pass over wiki/ and books/*/chapters/."""
+    cfg = ResearchOSConfig.load_for_vault(vault_root)
+    books_rel = cfg.books_dir.replace("\\", "/").strip().strip("/") or "books"
     downgraded = 0
-    for scan_root in [vault_root / "wiki", vault_root / "books"]:
+    for scan_root in [vault_root / "wiki", vault_root / books_rel]:
         if not scan_root.exists():
             continue
         for md in scan_root.rglob("*.md"):

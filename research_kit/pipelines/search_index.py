@@ -11,6 +11,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from research_kit.config import ResearchOSConfig
 from research_kit.frontmatter import read_markdown_with_frontmatter
 from research_kit.validators.validate_okf import EXEMPT_FILENAMES
 
@@ -71,7 +72,14 @@ def build_fts_index(vault_root: Path) -> int:
         candidate_files: list[Path] = []
         if wiki_dir.exists():
             candidate_files.extend(sorted(wiki_dir.rglob("*.md")))
-        books_dir = vault_root / "books"
+        books_sub = (
+            ResearchOSConfig.load_for_vault(vault_root)
+            .books_dir.replace("\\", "/")
+            .strip()
+            .strip("/")
+            or "books"
+        )
+        books_dir = vault_root / books_sub
         if books_dir.exists():
             candidate_files.extend(sorted(books_dir.glob("*/chapters/*.md")))
 
@@ -182,7 +190,11 @@ def fts_search(vault_root: Path, query: str, *, limit: int = 10) -> list[SearchH
 def exact_lookup(vault_root: Path, token: str) -> list[SearchHit]:
     """Route 1: Exact filename, citekey, or symbol substring lookup across wiki/ and books/."""
     wiki_dir = vault_root / "wiki"
-    books_dir = vault_root / "books"
+    books_sub = (
+        ResearchOSConfig.load_for_vault(vault_root).books_dir.replace("\\", "/").strip().strip("/")
+        or "books"
+    )
+    books_dir = vault_root / books_sub
     hits: list[SearchHit] = []
     needle = token.lower()
     candidates: list[Path] = []

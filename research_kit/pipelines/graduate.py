@@ -27,6 +27,15 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _is_own_git_repo(repo: Path) -> bool:
+    if not (repo / ".git").exists():
+        return False
+    top_proc = _git(repo, "rev-parse", "--show-toplevel")
+    if top_proc.returncode != 0 or not top_proc.stdout.strip():
+        return False
+    return Path(top_proc.stdout.strip()).resolve() == repo.resolve()
+
+
 def graduate_project(
     plane2_dir: Path,
     vault_root: Path,
@@ -41,7 +50,8 @@ def graduate_project(
     if not plane2_dir.exists():
         raise FileNotFoundError(f"Plane 2 project directory not found: {plane2_dir}")
 
-    if not allow_dirty:
+    is_git_repo = _is_own_git_repo(plane2_dir)
+    if is_git_repo and not allow_dirty:
         status_proc = _git(plane2_dir, "status", "--porcelain")
         if status_proc.returncode == 0 and status_proc.stdout.strip():
             raise ValueError(
@@ -49,11 +59,23 @@ def graduate_project(
             )
 
     rev_target = tag or "HEAD"
-    sha_proc = _git(plane2_dir, "rev-parse", "--short=12", rev_target)
-    git_sha = sha_proc.stdout.strip() if sha_proc.returncode == 0 else (tag or "untagged")
+    if is_git_repo:
+        sha_proc = _git(plane2_dir, "rev-parse", "--short=12", rev_target)
+        git_sha = (
+            (sha_proc.stdout.strip() or tag or "untagged")
+            if sha_proc.returncode == 0
+            else (tag or "untagged")
+        )
 
-    remote_proc = _git(plane2_dir, "remote", "get-url", "origin")
-    git_repo = remote_proc.stdout.strip() if remote_proc.returncode == 0 else plane2_dir.name
+        remote_proc = _git(plane2_dir, "remote", "get-url", "origin")
+        git_repo = (
+            (remote_proc.stdout.strip() or plane2_dir.name)
+            if remote_proc.returncode == 0
+            else plane2_dir.name
+        )
+    else:
+        git_sha = tag or "untagged"
+        git_repo = plane2_dir.name
 
     proj_slug = re.sub(r"[^a-z0-9]+", "-", plane2_dir.name.lower()).strip("-") or "project"
     grad_citekey = f"grad_{proj_slug}_{git_sha}".replace("-", "_")

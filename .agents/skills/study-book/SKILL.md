@@ -16,7 +16,7 @@ Work inside one extensible book folder `<vault>/books/<book-id>/` containing the
 
 ## Procedure
 1. **Stage & Split (Zero LLM Tokens):**
-   Run `pixi run research-kit init-book <vault> --book-id <id> --title "<title>" --source <book.pdf|epub> --github <url>`.
+   Run `pixi run research-kit init-book <vault> --book-id <id> --title "<title>" [--citekey <ck>] --source <book.pdf|epub> --github <url> [--clone] [--with-sqlite]` (`--clone` clones `companion-repo/` immediately; `--with-sqlite` initializes `data/book_context.sqlite`; use `split-book <book-dir> [--ocr-backend pymupdf4llm]` and `sync-book-repo <book-dir> [--github <url>]` for incremental updates; `books_dir` is configurable in `research-os.yml`).
 2. **Read `source/book-map.md` First (Never Load the Whole Book):**
    Inspect `book.yml` and `source/book-map.md`, then read only the active chapter `source/chapters_raw/chXX_*.md` (`source/` is read-only to agents).
 3. **Author Bounded Chapter Explanation:**
@@ -24,4 +24,4 @@ Work inside one extensible book folder `<vault>/books/<book-id>/` containing the
 4. **Extend Code & Context Databases Freely:**
    Add runnable derivations in `code/` (Marimo `.py` + `pytest` checks) referencing `companion-repo/` if cloned, and populate book-specific SQLite/DuckDB/Parquet resources in `data/`.
 5. **Verify & Index:**
-   Run `pixi run research-kit validate-book <vault>/books/<book-id>` and `pixi run research-kit index-vault <vault>`.
+   Run `pixi run research-kit validate-book <vault>/books/<book-id> [--vault <vault>]`, `pixi run research-kit rebuild-indexes <vault>`, and `pixi run research-kit index-vault <vault>`.

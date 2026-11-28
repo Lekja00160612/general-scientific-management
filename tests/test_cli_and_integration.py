@@ -55,8 +55,25 @@ def test_compiled_tokens_up_to_date_and_lf(tmp_path: Path) -> None:
 
     vault_dir = repo_root / "vault-starter"
     for p in vault_dir.rglob("*"):
-        if p.is_file() and p.suffix in {".md", ".yml", ".yaml", ".py", ".svg", ".css", ".base"}:
+        if p.is_file() and p.suffix in {
+            ".md",
+            ".yml",
+            ".yaml",
+            ".py",
+            ".svg",
+            ".css",
+            ".base",
+            ".tsv",
+        }:
             assert b"\r\n" not in p.read_bytes(), f"CRLF detected in {p}"
+
+    assert (vault_dir / "AI_DISCLOSURE_LOG.tsv").exists()
+    assert (vault_dir / "wiki" / "inbox-queue.md").exists()
+    res_starter = runner.invoke(app, ["validate-vault", str(vault_dir)])
+    assert res_starter.exit_code == 0, res_starter.stdout
+    assert "0 error(s), 0 warning(s)" in res_starter.stdout
+    queue_text = (vault_dir / "wiki" / "review-queue.md").read_text(encoding="utf-8")
+    assert "wiki/figures/index.md" not in queue_text
 
 
 def test_boundaries_nested_raw_and_allowlist() -> None:

@@ -3,18 +3,25 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pymupdf
+import pytest
 from ebooklib import epub
 from typer.testing import CliRunner
 
 from research_kit.cli import app
 from research_kit.config import ResearchOSConfig
 from research_kit.frontmatter import dump_frontmatter, write_utf8_lf
+from research_kit.pipelines.backup_and_doctor import run_backup, run_maintain
+from research_kit.pipelines.search_index import build_fts_index, exact_lookup
 from research_kit.validators.check_boundaries import check_paths_for_actor
+from research_kit.validators.lint_slop import lint_vault_slop
+from research_kit.validators.validate_okf import promote_to_human_reviewed
 
 runner = CliRunner()
 
@@ -179,6 +186,25 @@ def test_book_capsule_epub_split_and_companion_repo_pinning(tmp_path: Path) -> N
     assert expected_sha in (book_dir / "book.yml").read_text(encoding="utf-8")
     assert (book_dir / "companion-repo" / "README.md").exists()
 
+    # Advance upstream by two commits and verify second sync advances HEAD & working tree
+    write_utf8_lf(upstream / "extra.py", "print('v2')\n")
+    subprocess.run(["git", "-C", str(upstream), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(upstream), "commit", "-m", "v2"], check=True)
+    write_utf8_lf(upstream / "extra.py", "print('v3')\n")
+    subprocess.run(["git", "-C", str(upstream), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(upstream), "commit", "-m", "v3"], check=True)
+    new_sha = subprocess.run(
+        ["git", "-C", str(upstream), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+    res_sync2 = runner.invoke(app, ["sync-book-repo", str(book_dir)])
+    assert res_sync2.exit_code == 0, res_sync2.stdout
+    assert new_sha in (book_dir / "book.yml").read_text(encoding="utf-8")
+    assert (book_dir / "companion-repo" / "extra.py").read_text(encoding="utf-8") == "print('v3')\n"
+
 
 def test_doctor_maintain_sqlite_snapshot_and_backup_dry_run(tmp_path: Path) -> None:
     vault = tmp_path / "vault"
@@ -242,3 +268,143 @@ def test_pruned_config_is_daemon_free(tmp_path: Path) -> None:
     assert "local_llm" not in out_text
     assert "ollama" not in out_text
     assert "hardware_profile" not in out_text
+
+
+def test_backup_rclone_preserves_vault_relative_paths_and_books_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vault = tmp_path / "vault"
+    assert runner.invoke(app, ["scaffold", "vault", str(vault)]).exit_code == 0
+    write_utf8_lf(
+        vault / "research-os.yml",
+        (vault / "research-os.yml")
+        .read_text(encoding="utf-8")
+        .replace('books_dir: "books"', 'books_dir: "library/books"'),
+    )
+
+    (vault / "raw" / "papers" / "p1").mkdir(parents=True, exist_ok=True)
+    write_utf8_lf(vault / "raw" / "papers" / "p1" / "source.pdf", "pdf")
+    (vault / "confidential").mkdir(parents=True, exist_ok=True)
+    write_utf8_lf(vault / "confidential" / "secret.txt", "secret")
+    for b_id in ("book-a", "book-b"):
+        assert (
+            runner.invoke(
+                app, ["init-book", str(vault), "--book-id", b_id, "--title", f"Book {b_id}"]
+            ).exit_code
+            == 0
+        )
+        write_utf8_lf(vault / "library" / "books" / b_id / "source" / "book.pdf", "pdf")
+
+    zot_db = tmp_path / "zotero.sqlite"
+    conn = sqlite3.connect(str(zot_db))
+    conn.execute("CREATE TABLE items (itemID INTEGER PRIMARY KEY)")
+    conn.commit()
+    conn.close()
+
+    rclone_calls: list[list[str]] = []
+    real_which = shutil.which
+
+    def _fake_which(cmd: str) -> str | None:
+        return "rclone" if cmd == "rclone" else real_which(cmd)
+
+    def _fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        rclone_calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(shutil, "which", _fake_which)
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+
+    res = run_backup(vault, remote="gdrive:vault-bak/", zotero_sqlite=zot_db, dry_run=False)
+    assert res["executed"] is True
+    dests = {Path(cmd[2]).name: cmd[3] for cmd in rclone_calls}
+    assert len(rclone_calls) == 5
+    all_dests = [cmd[3] for cmd in rclone_calls]
+    assert "gdrive:vault-bak/raw/papers" in all_dests
+    assert "gdrive:vault-bak/confidential" in all_dests
+    assert "gdrive:vault-bak/library/books/book-a/source" in all_dests
+    assert "gdrive:vault-bak/library/books/book-b/source" in all_dests
+    assert dests["zotero-backup.sqlite"] == "gdrive:vault-bak/.cache"
+
+
+def test_custom_books_dir_validated_linted_and_indexed(tmp_path: Path) -> None:
+    vault = tmp_path / "vault"
+    assert runner.invoke(app, ["scaffold", "vault", str(vault)]).exit_code == 0
+    write_utf8_lf(
+        vault / "research-os.yml",
+        (vault / "research-os.yml")
+        .read_text(encoding="utf-8")
+        .replace('books_dir: "books"', 'books_dir: "library/books"'),
+    )
+    assert (
+        runner.invoke(
+            app, ["init-book", str(vault), "--book-id", "evans", "--title", "Partial Diff Eqs"]
+        ).exit_code
+        == 0
+    )
+    ch_path = vault / "library" / "books" / "evans" / "chapters" / "ch01-laplace.md"
+    write_utf8_lf(
+        ch_path,
+        dump_frontmatter(
+            {
+                "type": "BookChapter",
+                "okf_version": "0.3",
+                "title": "Laplace Equation",
+                "trust_tier": "machine-confirmed",
+                "sources": ["evans"],
+            },
+            "# Laplace\n\nHarmonic functions satisfy the mean-value property [@evans].\n",
+        ),
+    )
+
+    # Boundary check honors custom books_dir
+    rep_bnd = check_paths_for_actor(
+        ["library/books/evans/source/book.pdf"], actor="agent", vault_root=vault
+    )
+    assert any(d.code == "BOUNDARY-BOOK-SOURCE-IMMUTABLE" for d in rep_bnd.diagnostics)
+
+    # Slop lint and search index honor custom books_dir
+    assert lint_vault_slop(vault).passed
+    assert build_fts_index(vault) >= 1
+    exact_hits = exact_lookup(vault, "mean-value")
+    assert any(h.path == "library/books/evans/chapters/ch01-laplace.md" for h in exact_hits)
+
+    # Tamper human-reviewed chapter and verify --downgrade-stale & run_maintain honor custom dir
+    promote_to_human_reviewed(vault / "wiki" / "index.md", "alice")  # ensure helper works
+    write_utf8_lf(
+        ch_path,
+        dump_frontmatter(
+            {
+                "type": "BookChapter",
+                "okf_version": "0.3",
+                "title": "Laplace Equation",
+                "trust_tier": "human-reviewed",
+                "verified_by": "human:alice",
+                "verified_hash": "0" * 64,
+                "sources": ["evans"],
+            },
+            "# Laplace\n\nTampered harmonic property.\n",
+        ),
+    )
+    res_val = runner.invoke(app, ["validate-vault", str(vault), "--downgrade-stale"])
+    assert res_val.exit_code == 0, res_val.stdout
+    assert "trust_tier: unverified" in ch_path.read_text(encoding="utf-8")
+
+    # Reset stale hash and verify run_maintain also downgrades custom books_dir
+    write_utf8_lf(
+        ch_path,
+        dump_frontmatter(
+            {
+                "type": "BookChapter",
+                "okf_version": "0.3",
+                "title": "Laplace Equation",
+                "trust_tier": "human-reviewed",
+                "verified_by": "human:alice",
+                "verified_hash": "1" * 64,
+                "sources": ["evans"],
+            },
+            "# Laplace\n\nTampered again.\n",
+        ),
+    )
+    maint = run_maintain(vault)
+    assert maint["downgraded"] >= 1
+    assert "trust_tier: unverified" in ch_path.read_text(encoding="utf-8")

@@ -1,3 +1,7 @@
+# Build with `pixi run build-paper` (`research-kit compile-paper paper`).
+# Note: `compile-paper` resolves `references.plane1` as a local directory path and renders
+# with the bundled `dfg-a4` Typst template; running upstream `myst build --typst` directly
+# expects HTTP(S) `references` URLs and an externally reachable `template:` path.
 version: 1
 project:
   title: "{{ project_title }}"

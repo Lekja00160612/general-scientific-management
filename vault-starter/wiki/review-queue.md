@@ -10,7 +10,6 @@ High-signal items requiring researcher judgment (No AI Slop triage).
 
 ## Pending Verification (`unverified` / `machine-confirmed`)
 - wiki/concepts/bounded-autonomy-okf.md (`machine-confirmed`)
-- wiki/figures/index.md (`machine-confirmed`)
 
 ## Expired `stale_after` Knowledge
 - _None_

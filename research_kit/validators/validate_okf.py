@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from research_kit.config import ResearchOSConfig
 from research_kit.frontmatter import (
     compute_body_hash,
     dump_frontmatter,
@@ -57,13 +58,68 @@ def _strip_code_spans(text: str) -> str:
     return _INLINE_CODE_RE.sub("", no_fences)
 
 
+_VAULT_ONLY_PROTECTED_ZONES = {"raw", "human-notes", "confidential"}
+_PROTECTED_ZONES = _VAULT_ONLY_PROTECTED_ZONES | {"source"}
+
+
+def _find_vault_root_for_path(resolved: Path) -> Path | None:
+    """Locate the innermost enclosing vault root above `resolved`, skipping protected zones."""
+    for cand in resolved.parents:
+        if cand.name.lower() in _PROTECTED_ZONES:
+            continue
+        if (cand / "research-os.yml").is_file():
+            return cand
+    for cand in resolved.parents:
+        if cand.name.lower() in _PROTECTED_ZONES:
+            continue
+        if (cand / "wiki").is_dir():
+            return cand
+    return None
+
+
 def promote_to_human_reviewed(path: Path, human_id: str) -> None:
     """Stamp verified_by and canonical body SHA-256 hash for human-reviewed trust tier."""
     clean_id = human_id.strip()
     if not clean_id:
         raise ValueError("human_id must be non-empty.")
-    if "wiki" not in [p.lower() for p in path.resolve().parts]:
-        raise ValueError(f"promote-trust target must live inside wiki/: {path}")
+    resolved = path.resolve()
+    dir_parts_lower = [p.lower() for p in resolved.parent.parts]
+    if any(seg in _VAULT_ONLY_PROTECTED_ZONES for seg in dir_parts_lower):
+        raise ValueError(
+            f"promote-trust target must live inside wiki/ or Book Capsule chapters/: {path}"
+        )
+    vault_root = _find_vault_root_for_path(resolved)
+    in_wiki = False
+    in_book_chapters = False
+    if vault_root is not None:
+        rel_parts = [p.lower() for p in resolved.relative_to(vault_root).parts]
+        rel_dir_parts = rel_parts[:-1]
+        if not any(seg in _PROTECTED_ZONES for seg in rel_dir_parts):
+            in_wiki = bool(rel_dir_parts) and rel_dir_parts[0] == "wiki"
+            books_parts = [p.lower() for p in Path(_books_subdir(vault_root)).parts]
+            in_book_chapters = (
+                resolved.parent.name.lower() == "chapters"
+                and (resolved.parent.parent / "book.yml").is_file()
+                and len(rel_parts) == len(books_parts) + 3
+                and rel_parts[: len(books_parts)] == books_parts
+                and rel_parts[len(books_parts) + 1] == "chapters"
+            )
+    else:
+        if "wiki" in dir_parts_lower:
+            wiki_idx = len(dir_parts_lower) - 1 - dir_parts_lower[::-1].index("wiki")
+            in_wiki = wiki_idx == 0 or dir_parts_lower[wiki_idx - 1] not in _PROTECTED_ZONES
+        book_dir = resolved.parent.parent
+        in_book_chapters = (
+            resolved.parent.name.lower() == "chapters"
+            and (book_dir / "book.yml").is_file()
+            and book_dir.name.lower() not in _PROTECTED_ZONES
+            and book_dir.parent.name.lower() not in _PROTECTED_ZONES
+            and book_dir.parent.parent.name.lower() not in _PROTECTED_ZONES
+        )
+    if not (in_wiki or in_book_chapters):
+        raise ValueError(
+            f"promote-trust target must live inside wiki/ or Book Capsule chapters/: {path}"
+        )
     meta, body, err = read_markdown_with_frontmatter(path)
     if err or meta is None:
         raise ValueError(err or f"Missing YAML frontmatter in {path}")
@@ -97,6 +153,35 @@ def _collect_wiki_markdown(wiki_dir: Path) -> list[Path]:
     if not wiki_dir.exists():
         return []
     return sorted(p for p in wiki_dir.rglob("*.md") if p.is_file())
+
+
+def _books_subdir(vault_root: Path) -> str:
+    raw = ResearchOSConfig.load_for_vault(vault_root).books_dir
+    return raw.replace("\\", "/").strip().strip("/") or "books"
+
+
+def _collect_books_rel_paths(vault_root: Path, books_sub: str) -> set[str]:
+    books_root = vault_root / books_sub
+    if not books_root.exists():
+        return set()
+    return {
+        p.relative_to(vault_root).with_suffix("").as_posix()
+        for p in books_root.glob("*/chapters/*.md")
+        if p.is_file()
+    }
+
+
+def _infer_vault_root_for_book(book_dir: Path, vault_root: Path | None) -> Path | None:
+    if vault_root is not None:
+        return vault_root
+    parents = book_dir.resolve().parents
+    for cand in parents:
+        if (cand / "research-os.yml").is_file() and (cand / "wiki").is_dir():
+            return cand
+    for cand in parents:
+        if (cand / "wiki").is_dir():
+            return cand
+    return None
 
 
 def _resolve_wikilink(
@@ -173,6 +258,8 @@ def validate_vault_okf(
         r_no_ext = _rel_posix(p, wiki_dir)[:-3]
         rel_no_ext.add(r_no_ext)
         stem_to_rels.setdefault(p.stem, []).append(r_no_ext)
+    books_sub = _books_subdir(vault_root)
+    rel_no_ext.update(_collect_books_rel_paths(vault_root, books_sub))
 
     parsed_pages: dict[str, tuple[Path, dict[str, Any], str]] = {}
     superseded_targets: dict[str, str] = {}
@@ -287,7 +374,7 @@ def validate_vault_okf(
                     )
                 )
                 review_trust_broken.append(rel)
-        elif trust in {"unverified", "machine-confirmed"} and path != index_path:
+        elif trust in {"unverified", "machine-confirmed"} and doc_type != "BundleIndex":
             if doc_type == "FigureResource" and trust == "machine-confirmed":
                 review_figures.append(f"{rel} (`{trust}`)")
             else:
@@ -502,7 +589,7 @@ def validate_vault_okf(
             red_flags=review_red_flags,
         )
 
-    books_root = vault_root / "books"
+    books_root = vault_root / books_sub
     if books_root.exists():
         for book_dir in sorted(p for p in books_root.iterdir() if p.is_dir()):
             if (book_dir / "book.yml").exists():
@@ -519,7 +606,8 @@ def validate_book_capsule(
 ) -> ValidationReport:
     """Validate an extensible Book Capsule (`book.yml` + `chapters/*.md`)."""
     report = ValidationReport()
-    base_root = vault_root or book_dir.parent.parent
+    resolved_vault = _infer_vault_root_for_book(book_dir, vault_root)
+    base_root = resolved_vault or book_dir.parent.parent
     manifest_path = book_dir / "book.yml"
     rel_prefix = (
         book_dir.relative_to(base_root).as_posix()
@@ -554,6 +642,26 @@ def validate_book_capsule(
     chapters_dir = book_dir / "chapters"
     if not chapters_dir.exists():
         return report
+
+    stem_to_rels: dict[str, list[str]] = {}
+    rel_no_ext: set[str] = set()
+    if resolved_vault is not None:
+        wiki_dir = resolved_vault / "wiki"
+        for wp in _collect_wiki_markdown(wiki_dir):
+            w_rel = _rel_posix(wp, wiki_dir)[:-3]
+            rel_no_ext.add(w_rel)
+            stem_to_rels.setdefault(wp.stem, []).append(w_rel)
+        rel_no_ext.update(_collect_books_rel_paths(resolved_vault, _books_subdir(resolved_vault)))
+
+    for cp in sorted(chapters_dir.glob("*.md")):
+        if not cp.is_file():
+            continue
+        c_stem_rel = f"chapters/{cp.stem}"
+        rel_no_ext.add(c_stem_rel)
+        if cp.is_relative_to(base_root):
+            rel_no_ext.add(cp.relative_to(base_root).with_suffix("").as_posix())
+        if cp.name != "index.md" or "index" not in stem_to_rels:
+            stem_to_rels.setdefault(cp.stem, []).append(c_stem_rel)
 
     for md_path in sorted(chapters_dir.glob("*.md")):
         if not md_path.is_file() or md_path.name in EXEMPT_FILENAMES:
@@ -637,6 +745,30 @@ def validate_book_capsule(
                 )
 
         scan_body = _strip_code_spans(body)
+        for m in _WIKILINK_RE.finditer(scan_body):
+            target = m.group(1).strip()
+            exists, ambiguous = _resolve_wikilink(target, stem_to_rels, rel_no_ext)
+            if not exists:
+                report.diagnostics.append(
+                    Diagnostic(
+                        file=rel,
+                        code="OKF-DEAD-WIKILINK",
+                        severity="error",
+                        message=f"Broken wikilink [[{target}]].",
+                        hint="Link to an existing page in wiki/ or this Book Capsule's chapters/.",
+                    )
+                )
+            elif ambiguous:
+                report.diagnostics.append(
+                    Diagnostic(
+                        file=rel,
+                        code="OKF-AMBIGUOUS-WIKILINK",
+                        severity="warning",
+                        message=f"Ambiguous wikilink [[{target}]] matches {ambiguous}.",
+                        hint=f"Use a qualified path like [[{ambiguous[0]}]].",
+                    )
+                )
+
         for m in _MDLINK_RE.finditer(scan_body):
             href = m.group(1).strip()
             if href.startswith(("http://", "https://", "mailto:", "xref:")):

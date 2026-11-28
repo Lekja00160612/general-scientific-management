@@ -57,6 +57,7 @@ def lint_deck_spec(
     deck: dict[str, Any],
     *,
     vault_root: Path | None = None,
+    deck_dir: Path | None = None,
     theme_path: Path | None = None,
 ) -> ValidationReport:
     """Lint declarative deck.yml against Assertion-Evidence and overflow rules."""
@@ -189,21 +190,46 @@ def lint_deck_spec(
                     )
 
         # Check figure existence
-        fig_id = ""
+        fig_ids: list[str] = []
         if isinstance(evidence, dict) and evidence.get("fig_id"):
-            fig_id = str(evidence["fig_id"])
+            fig_ids.append(str(evidence["fig_id"]))
         elif slide.get("fig_id"):
-            fig_id = str(slide["fig_id"])
-        if fig_id and vault_root is not None:
-            manifest = vault_root / "assets" / "figures" / fig_id / "manifest.yml"
-            if not manifest.exists():
+            fig_ids.append(str(slide["fig_id"]))
+        if layout == "assertion-two-col" and isinstance(evidence, dict):
+            for side_key in ("left", "right"):
+                side_obj = evidence.get(side_key)
+                if isinstance(side_obj, dict) and side_obj.get("fig_id"):
+                    fig_ids.append(str(side_obj["fig_id"]))
+
+        for fig_id in fig_ids:
+            vault_ok = (
+                vault_root is not None
+                and (vault_root / "assets" / "figures" / fig_id / "manifest.yml").exists()
+            )
+            local_ok = deck_dir is not None and (deck_dir / fig_id).resolve().is_file()
+            is_rel_file = (
+                "/" in fig_id
+                or "\\" in fig_id
+                or Path(fig_id).suffix.lower() in {".png", ".svg", ".jpg", ".jpeg"}
+            )
+            if (
+                not vault_ok
+                and not local_ok
+                and (vault_root is not None or (deck_dir is not None and is_rel_file))
+            ):
                 report.diagnostics.append(
                     Diagnostic(
                         file=loc,
                         code="DECK-MISSING-FIGURE",
                         severity="error",
-                        message=f"Referenced fig_id '{fig_id}' not found in vault assets/figures/.",
-                        hint="Register the figure first with 'research-kit register-figure'.",
+                        message=(
+                            f"Referenced fig_id '{fig_id}' not found in vault assets/figures/ "
+                            "or as a local file relative to deck.yml."
+                        ),
+                        hint=(
+                            "Run 'pixi run build-artifacts' for local figures or register "
+                            "the figure first with 'research-kit register-figure'."
+                        ),
                     )
                 )
 
@@ -323,7 +349,7 @@ def build_deck_pptx(
     if resolved_vault is None and deck.get("vault_path"):
         resolved_vault = (deck_yaml_path.parent / str(deck["vault_path"])).resolve()
 
-    report = lint_deck_spec(deck, vault_root=resolved_vault)
+    report = lint_deck_spec(deck, vault_root=resolved_vault, deck_dir=deck_yaml_path.parent)
     if not report.passed:
         msgs = "; ".join(d.format_line() for d in report.diagnostics if d.severity == "error")
         raise ValueError(f"Deck lint failed: {msgs}")
